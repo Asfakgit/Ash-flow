@@ -1,4 +1,5 @@
-import { useState, useMemo, forwardRef, useEffect, useCallback } from "react";
+import { useState, useMemo, forwardRef, useEffect, useCallback, useContext } from "react";
+import { ThemeContext } from "../ThemeContext";
 import { useTheme } from "@mui/material/styles";
 import {
   Dialog,
@@ -86,6 +87,7 @@ const MONTH_NAMES = [
 
 function ReportsModal({ open, onClose, transactions = [], currentUser }) {
   const theme = useTheme();
+  const { animationsOn } = useContext(ThemeContext);
   const [hoveredData, setHoveredData] = useState(null);
   const [timeRange, setTimeRange] = useState("6m"); // '3m', '6m', 'year', 'all'
   const [copiedToast, setCopiedToast] = useState(false);
@@ -1956,7 +1958,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
             pb: 3,
           }}
         >
-          {open && (
+          {open && animationsOn && (
             <Box sx={{ px: { xs: 0.5, sm: 0 }, pt: { xs: 0.5, sm: 0 } }}>
               <ReportsScene lentShare={lentShare} borrowedShare={borrowedShare} />
             </Box>

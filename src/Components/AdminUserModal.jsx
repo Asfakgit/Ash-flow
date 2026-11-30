@@ -54,6 +54,8 @@ import UpdateIcon from '@mui/icons-material/Update';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import PaymentsIcon from '@mui/icons-material/Payments';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
+import FeatureControlsDialog from "./FeatureControlsDialog";
 import CurrencyRupeeIcon from '@mui/icons-material/CurrencyRupee';
 import {
   adminGetUsers,
@@ -164,6 +166,7 @@ export default function AdminUserModal({
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [controlsUser, setControlsUser] = useState(null);
   const [tabFilter, setTabFilter] = useState('ALL'); // 'ALL' | 'PENDING' | 'APPROVED' | 'PREMIUM' | 'STANDARD' | 'INACTIVE'
 
   const [confirmDialog, setConfirmDialog] = useState({
@@ -230,18 +233,21 @@ export default function AdminUserModal({
     }
   }, [open, inline]);
 
+  // Admin accounts run the app; they are not counted or listed as members.
+  const members = useMemo(() => users.filter((u) => u.role !== 'ADMIN'), [users]);
+
   const counts = useMemo(() => {
-    const total = users.length;
-    const pending = users.filter((u) => u.status === 'PENDING').length;
-    const approved = users.filter((u) => u.status === 'APPROVED').length;
-    const inactive = users.filter(
+    const total = members.length;
+    const pending = members.filter((u) => u.status === 'PENDING').length;
+    const approved = members.filter((u) => u.status === 'APPROVED').length;
+    const inactive = members.filter(
       (u) => u.status === 'DISABLED' || u.status === 'REJECTED'
     ).length;
     return { total, pending, approved, inactive };
-  }, [users]);
+  }, [members]);
 
   const premiumStats = useMemo(() => {
-    const total = users.length;
+    const total = members.length;
     const now = Date.now();
     let active = 0;
     let standard = 0;
@@ -250,7 +256,7 @@ export default function AdminUserModal({
     let expiringSoon = 0;
     let totalRevenue = 0;
 
-    users.forEach((u) => {
+    members.forEach((u) => {
       const status = String(u.membershipStatus || 'STANDARD').toUpperCase();
       const exp = u.premiumExpiresAt ? new Date(u.premiumExpiresAt).getTime() : null;
       const isAct = status === 'PREMIUM' && (!exp || exp > now);
@@ -274,10 +280,10 @@ export default function AdminUserModal({
     });
 
     return { total, active, standard, expired, revoked, expiringSoon, totalRevenue };
-  }, [users]);
+  }, [members]);
 
   const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
+    return members.filter((u) => {
       if (tabFilter === 'PENDING' && u.status !== 'PENDING') return false;
       if (tabFilter === 'APPROVED' && u.status !== 'APPROVED') return false;
       if (tabFilter === 'PREMIUM' && !u.isPremiumActive) return false;
@@ -301,7 +307,7 @@ export default function AdminUserModal({
       }
       return true;
     });
-  }, [users, tabFilter, searchQuery]);
+  }, [members, tabFilter, searchQuery]);
 
   const handleStatusChange = async (targetUsername, newStatus) => {
     setActionLoading(true);
@@ -1687,6 +1693,38 @@ export default function AdminUserModal({
                             </Button>
                           </Tooltip>
 
+                          {(() => {
+                            const controlled = Object.values(u.featureControls || {}).filter(
+                              (v) => v && v !== 'user'
+                            ).length;
+                            return (
+                              <Tooltip title="Daily reminder, balance summary and animations for this member">
+                                <Button
+                                  size="small"
+                                  variant="outlined"
+                                  onClick={() => setControlsUser(u)}
+                                  startIcon={<TuneRoundedIcon sx={{ fontSize: 15 }} />}
+                                  sx={{
+                                    borderColor: controlled
+                                      ? 'rgba(245, 158, 11, 0.55)'
+                                      : `${theme.palette.primary.main}55`,
+                                    color: controlled ? '#f59e0b' : theme.palette.primary.main,
+                                    fontWeight: 700,
+                                    textTransform: 'none',
+                                    borderRadius: 1.5,
+                                    fontSize: '0.78rem',
+                                    px: 1.2,
+                                    background: controlled
+                                      ? 'rgba(245, 158, 11, 0.08)'
+                                      : 'transparent',
+                                  }}
+                                >
+                                  {controlled ? `Controls · ${controlled}` : 'Controls'}
+                                </Button>
+                              </Tooltip>
+                            );
+                          })()}
+
                           {u.isPremiumActive && (
                             <Tooltip title="Revoke Premium Membership">
                               <Button
@@ -1912,7 +1950,7 @@ export default function AdminUserModal({
                   value={subscriptionModal.selectedUsername}
                   onChange={(e) => handleSubscriberUserChange(e.target.value)}
                 >
-                  {users
+                  {members
                     .filter((u) => u.status === 'APPROVED')
                     .map((usr) => (
                       <MenuItem key={usr.username} value={usr.username}>
@@ -2473,6 +2511,21 @@ export default function AdminUserModal({
           </Box>
         </DialogContent>
       </Dialog>
+
+      {controlsUser && (
+        <FeatureControlsDialog
+          user={controlsUser}
+          onClose={() => setControlsUser(null)}
+          onSaved={(featureControls) => {
+            setUsers((prev) =>
+              prev.map((x) =>
+                x.username === controlsUser.username ? { ...x, featureControls } : x
+              )
+            );
+            setControlsUser(null);
+          }}
+        />
+      )}
     </>
   );
 }

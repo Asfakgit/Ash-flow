@@ -22,9 +22,14 @@ import { ThemeContext } from "./ThemeContext";
 
 import useTransactions from "./Hooks/useTransactions";
 import {
+  fetchReminder,
+  registerThisDevice,
+  startLocalReminderLoop,
+  listenForForegroundPush,
+} from "./Services/ReminderService";
+import {
   getAuthUser,
   logoutUser,
-  adminGetUsers,
   isUserAuthenticated,
   clearAuthSession,
   getUserSubscription,
@@ -93,7 +98,6 @@ function App() {
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalDefaults, setAddModalDefaults] = useState({ person: "", type: "Lent" });
-  const [pendingUsersCount, setPendingUsersCount] = useState(0);
 
   const [notification, setNotification] = useState({
     open: false,
@@ -152,7 +156,6 @@ function App() {
     setIsAuthenticated(false);
     setCurrentUser(null);
     setTransactions([]);
-    setPendingUsersCount(0);
     setReportsOpen(false);
     if (notice) {
       try {
@@ -175,7 +178,6 @@ function App() {
         setIsAuthenticated(false);
         setCurrentUser(null);
         setTransactions([]);
-        setPendingUsersCount(0);
         setReportsOpen(false);
       },
     });
@@ -288,18 +290,31 @@ function App() {
     }
   }, [isAuthenticated, refresh]);
 
+  // Daily reminder: quietly refresh this device's registration and run the
+  // in-app check on devices that can't get Firebase pushes (desktop app).
+  const userRole = currentUser?.role;
   useEffect(() => {
-    if (isAuthenticated && currentUser?.role === "ADMIN") {
-      adminGetUsers()
-        .then((res) => {
-          if (res.success && Array.isArray(res.users)) {
-            const pending = res.users.filter((u) => u.status === "PENDING").length;
-            setPendingUsersCount(pending);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [isAuthenticated, currentUser, refresh]);
+    if (!isAuthenticated || !userRole || userRole === "ADMIN") return undefined;
+    fetchReminder().then((reminder) => {
+      if (reminder.enabled && !reminder.adminDisabled) registerThisDevice({ prompt: false });
+    });
+    const stopLoop = startLocalReminderLoop();
+    const stopPush = listenForForegroundPush(({ title, body }) =>
+      setNotification({
+        open: true,
+        type: "info",
+        title,
+        message: body,
+        confirmText: "OK",
+        cancelText: "Close",
+        onConfirm: null,
+      })
+    );
+    return () => {
+      stopLoop();
+      stopPush();
+    };
+  }, [isAuthenticated, userRole]);
 
   const theme = useTheme();
 
@@ -366,8 +381,6 @@ function App() {
         <Navbar
           onOpenReports={() => setReportsOpen(true)}
           currentUser={currentUser}
-          pendingUsersCount={pendingUsersCount}
-          onOpenAdminUsers={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           onLogout={handleLogout}
         />
 
@@ -380,10 +393,6 @@ function App() {
               <AdminUserModal
                 inline={true}
                 currentUser={currentUser}
-                onUsersUpdated={(users) => {
-                  const pending = users.filter((u) => u.status === "PENDING").length;
-                  setPendingUsersCount(pending);
-                }}
               />
             </Box>
           ) : (

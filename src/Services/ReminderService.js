@@ -1,0 +1,479 @@
+// Daily reminder: settings are stored on the server (Reminders sheet) and the
+// server sends the push through Firebase at the chosen time. Devices without
+// Firebase push (the desktop app, or a browser when Firebase isn't configured)
+// show the reminder themselves while the app is open.
+import { Capacitor } from "@capacitor/core";
+import {
+  sendSheetPost,
+  getAuthToken,
+  getAuthUser,
+  getCachedTransactions,
+  getDataRows,
+  getRowVal,
+  formatDateDisplay,
+  getFeatureControls,
+} from "./SheetService";
+
+export const PUSH_TOKEN_KEY = "ashflow_push_token";
+const SETTINGS_KEY_PREFIX = "ashflow_reminder_";
+const LOCAL_FIRED_KEY_PREFIX = "ashflow_reminder_fired_";
+const SEND_WINDOW_MINUTES = 90;
+export const REMINDER_CHANNEL_ID = "daily_reminders";
+
+const env = (typeof import.meta !== "undefined" && import.meta.env) || {};
+const FIREBASE_CONFIG = {
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: env.VITE_FIREBASE_APP_ID,
+};
+const VAPID_KEY = env.VITE_FIREBASE_VAPID_KEY;
+
+export const DEFAULT_REMINDER = {
+  enabled: false,
+  time: "21:00",
+  days: [0, 1, 2, 3, 4, 5, 6],
+  timezone: "Asia/Kolkata",
+  deviceCount: 0,
+  pushConfigured: false,
+};
+
+// ---------- Platform ----------
+
+export const getReminderPlatform = () => {
+  if (Capacitor.isNativePlatform()) return Capacitor.getPlatform(); // "android" | "ios"
+  if (typeof navigator !== "undefined" && /electron/i.test(navigator.userAgent)) return "desktop";
+  return "web";
+};
+
+const firebaseWebConfigured = () =>
+  Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.appId && VAPID_KEY);
+
+// Android only registers once google-services.json is in the build; the same
+// env flag guards it so the app never calls Firebase without a config.
+const firebaseNativeConfigured = () => Boolean(FIREBASE_CONFIG.projectId);
+
+/** "push" = Firebase delivers it, "local" = the app shows it while open, "none" = unavailable. */
+export const getDeliveryMode = () => {
+  const platform = getReminderPlatform();
+  if (platform === "android" || platform === "ios") return firebaseNativeConfigured() ? "push" : "none";
+  if (platform === "desktop") return "local";
+  if (
+    firebaseWebConfigured() &&
+    typeof window !== "undefined" &&
+    window.isSecureContext &&
+    "serviceWorker" in navigator &&
+    "Notification" in window
+  ) {
+    return "push";
+  }
+  return typeof window !== "undefined" && "Notification" in window ? "local" : "none";
+};
+
+const safeGet = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const safeSet = (key, value) => {
+  try {
+    if (value === null || value === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Storage blocked: ignore
+  }
+};
+
+const userKey = () => String(getAuthUser()?.username || "default").toLowerCase();
+export const getStoredPushToken = () => safeGet(PUSH_TOKEN_KEY) || "";
+
+// ---------- Settings ----------
+
+export const getCachedReminder = () => {
+  try {
+    const raw = safeGet(SETTINGS_KEY_PREFIX + userKey());
+    return raw ? { ...DEFAULT_REMINDER, ...JSON.parse(raw) } : { ...DEFAULT_REMINDER };
+  } catch {
+    return { ...DEFAULT_REMINDER };
+  }
+};
+
+const cacheReminder = (reminder) => {
+  safeSet(SETTINGS_KEY_PREFIX + userKey(), JSON.stringify(reminder));
+  window.dispatchEvent(new Event("ashflow_reminder_updated"));
+};
+
+const postAuthed = async (payload) => {
+  const token = getAuthToken();
+  if (!token) throw new Error("Not signed in.");
+  const res = await sendSheetPost({ ...payload, token });
+  const data = res?.data;
+  if (!data || data.success === false) {
+    throw new Error(data?.message || "The server did not accept the request.");
+  }
+  return data;
+};
+
+const localTimezone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
+  } catch {
+    return "Asia/Kolkata";
+  }
+};
+
+export const fetchReminder = async () => {
+  try {
+    const data = await postAuthed({ action: "get_reminder" });
+    const merged = { ...DEFAULT_REMINDER, ...data.reminder };
+    cacheReminder(merged);
+    return merged;
+  } catch {
+    return getCachedReminder();
+  }
+};
+
+export const saveReminder = async (changes) => {
+  const next = { ...getCachedReminder(), ...changes, timezone: localTimezone() };
+  cacheReminder(next);
+  // A new time should be able to fire again today on this device too.
+  safeSet(LOCAL_FIRED_KEY_PREFIX + userKey(), null);
+  const data = await postAuthed({
+    action: "save_reminder",
+    enabled: next.enabled,
+    time: next.time,
+    days: next.days,
+    timezone: next.timezone,
+  });
+  const merged = { ...next, ...data.reminder };
+  cacheReminder(merged);
+  return merged;
+};
+
+// ---------- Permission & device registration ----------
+
+export const getNotificationPermission = async () => {
+  const platform = getReminderPlatform();
+  if (platform === "android" || platform === "ios") {
+    if (!firebaseNativeConfigured()) return "unavailable";
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    const perm = await PushNotifications.checkPermissions();
+    return perm.receive === "granted" ? "granted" : perm.receive === "denied" ? "denied" : "default";
+  }
+  if (typeof window === "undefined" || !("Notification" in window)) return "unavailable";
+  return Notification.permission;
+};
+
+const withTimeout = (promise, ms, message) =>
+  Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
+  ]);
+
+const getNativePushToken = async (prompt) => {
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  let perm = await PushNotifications.checkPermissions();
+  if (perm.receive !== "granted") {
+    if (!prompt) return { ok: false, reason: "permission" };
+    perm = await PushNotifications.requestPermissions();
+  }
+  if (perm.receive !== "granted") return { ok: false, reason: "denied" };
+
+  if (Capacitor.getPlatform() === "android") {
+    await PushNotifications.createChannel({
+      id: REMINDER_CHANNEL_ID,
+      name: "Daily reminders",
+      description: "Your daily lending and borrowing summary",
+      importance: 5,
+      visibility: 1,
+      vibration: true,
+      lights: true,
+      lightColor: "#10B981",
+    });
+  }
+
+  const handles = [];
+  try {
+    const token = await withTimeout(
+      new Promise((resolve, reject) => {
+        PushNotifications.addListener("registration", (t) => resolve(t.value)).then((h) => handles.push(h));
+        PushNotifications.addListener("registrationError", (e) =>
+          reject(new Error(e?.error || "Device registration failed."))
+        ).then((h) => handles.push(h));
+        PushNotifications.register().catch(reject);
+      }),
+      20000,
+      "Device registration timed out."
+    );
+    return { ok: true, token };
+  } finally {
+    handles.forEach((h) => h.remove());
+  }
+};
+
+let webMessagingPromise = null;
+const getWebPushToken = async (prompt) => {
+  if (Notification.permission !== "granted") {
+    if (!prompt) return { ok: false, reason: "permission" };
+    const result = await Notification.requestPermission();
+    if (result !== "granted") return { ok: false, reason: "denied" };
+  }
+
+  if (!webMessagingPromise) {
+    webMessagingPromise = (async () => {
+      const [{ initializeApp, getApps }, messagingMod] = await Promise.all([
+        import("firebase/app"),
+        import("firebase/messaging"),
+      ]);
+      if (!(await messagingMod.isSupported())) return null;
+      const app = getApps()[0] || initializeApp(FIREBASE_CONFIG);
+      return { messaging: messagingMod.getMessaging(app), getToken: messagingMod.getToken };
+    })();
+  }
+  const web = await webMessagingPromise;
+  if (!web) return { ok: false, reason: "unsupported" };
+
+  const registration = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
+  await navigator.serviceWorker.ready;
+  const token = await web.getToken(web.messaging, {
+    vapidKey: VAPID_KEY,
+    serviceWorkerRegistration: registration,
+  });
+  return token ? { ok: true, token } : { ok: false, reason: "no-token" };
+};
+
+/**
+ * Makes sure this device can receive the reminder. With prompt=false it never
+ * shows a permission dialog (used silently on app start).
+ */
+export const registerThisDevice = async ({ prompt = false } = {}) => {
+  const mode = getDeliveryMode();
+  const platform = getReminderPlatform();
+
+  if (mode === "none") return { ok: false, mode, reason: "unavailable" };
+
+  if (mode === "local") {
+    if (platform === "desktop") return { ok: true, mode };
+    if (Notification.permission === "granted") return { ok: true, mode };
+    if (!prompt) return { ok: false, mode, reason: "permission" };
+    const result = await Notification.requestPermission();
+    return result === "granted" ? { ok: true, mode } : { ok: false, mode, reason: "denied" };
+  }
+
+  try {
+    const result =
+      platform === "android" || platform === "ios"
+        ? await getNativePushToken(prompt)
+        : await getWebPushToken(prompt);
+    if (!result.ok) return { ...result, mode };
+
+    if (result.token !== getStoredPushToken() || prompt) {
+      const data = await postAuthed({ action: "register_push_token", pushToken: result.token, platform });
+      safeSet(PUSH_TOKEN_KEY, result.token);
+      cacheReminder({ ...getCachedReminder(), ...data.reminder });
+    }
+    return { ok: true, mode };
+  } catch (err) {
+    return { ok: false, mode, reason: "error", message: err.message };
+  }
+};
+
+export const unregisterThisDevice = async () => {
+  const token = getStoredPushToken();
+  if (!token) return;
+  try {
+    await postAuthed({ action: "unregister_push_token", pushToken: token });
+  } catch {
+    // Server will drop the token on its own once it stops working
+  }
+  safeSet(PUSH_TOKEN_KEY, null);
+};
+
+// ---------- Today's summary (same rules as PersonBalance) ----------
+
+const capitalize = (name) =>
+  String(name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+export const formatRupees = (n) =>
+  `₹${Math.round(Math.abs(Number(n) || 0)).toLocaleString("en-IN")}`;
+
+export const buildTodaySummary = (transactions = getCachedTransactions(), now = new Date()) => {
+  const todayKey = formatDateDisplay(now);
+  const rows = [...getDataRows(transactions)].sort(
+    (a, b) => (Number(getRowVal(a, 0, "id", 0)) || 0) - (Number(getRowVal(b, 0, "id", 0)) || 0)
+  );
+
+  const balance = {};
+  const closed = {};
+  const today = { lent: 0, borrowed: 0, received: 0, paid: 0, lentTo: [], borrowedFrom: [], count: 0 };
+
+  rows.forEach((row) => {
+    const rawPerson = getRowVal(row, 1, "person", "");
+    if (!String(rawPerson).trim()) return;
+    const person = capitalize(rawPerson);
+    const amount = parseFloat(getRowVal(row, 2, "amount", 0)) || 0;
+    const type = String(getRowVal(row, 3, "type", "")).trim().toLowerCase() || "lent";
+    const notes = String(getRowVal(row, 5, "notes", "")).toLowerCase();
+    const isToday = formatDateDisplay(getRowVal(row, 4, "date", "")) === todayKey;
+    const before = balance[person] || 0;
+    balance[person] = before;
+
+    if (type.includes("settled")) {
+      if (notes.includes("full payment") || notes.includes("close account")) {
+        if (isToday && before > 0) today.received += before;
+        if (isToday && before < 0) today.paid += -before;
+        balance[person] = 0;
+        closed[person] = true;
+      } else if (before > 0) {
+        if (isToday) today.received += Math.min(amount, before);
+        balance[person] = Math.max(0, before - amount);
+      } else if (before < 0) {
+        if (isToday) today.paid += Math.min(amount, -before);
+        balance[person] = Math.min(0, before + amount);
+      }
+    } else if (type === "lent") {
+      balance[person] = before + amount;
+      closed[person] = false;
+      if (isToday) {
+        today.lent += amount;
+        if (!today.lentTo.includes(person)) today.lentTo.push(person);
+      }
+    } else if (type === "borrowed") {
+      balance[person] = before - amount;
+      closed[person] = false;
+      if (isToday) {
+        today.borrowed += amount;
+        if (!today.borrowedFrom.includes(person)) today.borrowedFrom.push(person);
+      }
+    } else if (type === "partial payment") {
+      if (before > 0) {
+        balance[person] = before - amount;
+        if (isToday) today.received += amount;
+      } else if (before < 0) {
+        balance[person] = before + amount;
+        if (isToday) today.paid += amount;
+      }
+      closed[person] = false;
+    }
+    if (isToday) today.count += 1;
+  });
+
+  let toGet = 0;
+  let toPay = 0;
+  Object.entries(balance).forEach(([p, b]) => {
+    if (closed[p] || Math.abs(b) < 0.01) return;
+    if (b > 0) toGet += b;
+    else toPay += -b;
+  });
+
+  return { date: todayKey, today, totals: { toGet, toPay, net: toGet - toPay } };
+};
+
+const listNames = (names) =>
+  names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
+
+export const formatReminderMessage = (summary, now = new Date()) => {
+  const t = summary.today;
+  const lines = [];
+  if (t.count === 0) {
+    lines.push("No new entries today.");
+  } else {
+    if (t.lent > 0) lines.push(`Lent ${formatRupees(t.lent)} → ${listNames(t.lentTo)}`);
+    if (t.borrowed > 0) lines.push(`Borrowed ${formatRupees(t.borrowed)} ← ${listNames(t.borrowedFrom)}`);
+    if (t.received > 0) lines.push(`Got back ${formatRupees(t.received)}`);
+    if (t.paid > 0) lines.push(`Paid back ${formatRupees(t.paid)}`);
+  }
+  lines.push(`To get back ${formatRupees(summary.totals.toGet)} · You owe ${formatRupees(summary.totals.toPay)}`);
+  const day = now.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return { title: `Today's summary · ${day}`, body: lines.join("\n") };
+};
+
+const showLocalNotification = async (message) => {
+  if (typeof window === "undefined" || !("Notification" in window)) return false;
+  if (Notification.permission !== "granted") return false;
+  try {
+    const n = new Notification(message.title, {
+      body: message.body,
+      icon: "./favicon.png",
+      tag: "ashflow_daily_reminder",
+    });
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// ---------- Test ----------
+
+export const sendTestReminder = async () => {
+  const mode = getDeliveryMode();
+  if (mode === "push" && getStoredPushToken()) {
+    const data = await postAuthed({ action: "send_test_reminder" });
+    return { ok: true, via: "push", message: data.message };
+  }
+  const shown = await showLocalNotification(formatReminderMessage(buildTodaySummary()));
+  if (!shown) throw new Error("Notifications are blocked on this device.");
+  return { ok: true, via: "local" };
+};
+
+// ---------- Local scheduler (desktop / browsers without Firebase) ----------
+
+const isDue = (reminder, now) => {
+  if (!reminder.enabled || getFeatureControls().reminder === "off") return false;
+  if (!reminder.days.includes(now.getDay())) return false;
+  const [h, m] = String(reminder.time || "21:00").split(":").map(Number);
+  const late = now.getHours() * 60 + now.getMinutes() - (h * 60 + m);
+  return late >= 0 && late <= SEND_WINDOW_MINUTES;
+};
+
+/** Starts the in-app reminder check. Returns a stop function. */
+export const startLocalReminderLoop = () => {
+  if (getDeliveryMode() !== "local") return () => {};
+
+  const tick = () => {
+    const reminder = getCachedReminder();
+    const now = new Date();
+    if (!isDue(reminder, now)) return;
+    const firedKey = LOCAL_FIRED_KEY_PREFIX + userKey();
+    const todayKey = formatDateDisplay(now);
+    if (safeGet(firedKey) === todayKey) return;
+    showLocalNotification(formatReminderMessage(buildTodaySummary(), now)).then((shown) => {
+      if (shown) safeSet(firedKey, todayKey);
+    });
+  };
+
+  tick();
+  const timer = setInterval(tick, 30000);
+  return () => clearInterval(timer);
+};
+
+/** Foreground pushes on Android aren't shown by the system; surface them in-app. */
+export const listenForForegroundPush = (onMessage) => {
+  const platform = getReminderPlatform();
+  if ((platform !== "android" && platform !== "ios") || !firebaseNativeConfigured()) return () => {};
+  let handle;
+  let stopped = false;
+  import("@capacitor/push-notifications").then(({ PushNotifications }) => {
+    PushNotifications.addListener("pushNotificationReceived", (n) => {
+      onMessage({ title: n.title || "Ash Flow", body: n.body || "" });
+    }).then((h) => {
+      if (stopped) h.remove();
+      else handle = h;
+    });
+  });
+  return () => {
+    stopped = true;
+    if (handle) handle.remove();
+  };
+};

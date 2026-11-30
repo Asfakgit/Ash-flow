@@ -8,11 +8,9 @@ import {
   Button,
   IconButton,
   Tooltip,
-  Badge,
   Chip,
 } from "@mui/material";
 import AssessmentIcon from "@mui/icons-material/Assessment";
-import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import SettingsIcon from "@mui/icons-material/Settings";
 import { useTheme } from "@mui/material/styles";
 import logo from "../assets/logo.png";
@@ -22,8 +20,6 @@ import { getUserAvatar, isUserPremium } from "../Services/SheetService";
 function Navbar({
   onOpenReports,
   currentUser,
-  pendingUsersCount = 0,
-  onOpenAdminUsers,
   onLogout,
 }) {
   const theme = useTheme();
@@ -47,7 +43,6 @@ function Navbar({
     };
   }, [currentUser]);
 
-  const isAdmin = currentUser?.role === "ADMIN";
   const isPremium = isUserPremium(currentUser);
 
   return (
@@ -207,81 +202,6 @@ function Navbar({
               />
             )}
 
-            {isAdmin && (
-              <Tooltip title="User Management & Approvals">
-                <Badge
-                  badgeContent={pendingUsersCount}
-                  color="warning"
-                  overlap="circular"
-                  sx={{
-                    display: { xs: "none", sm: "inline-flex" },
-                    "& .MuiBadge-badge": {
-                      fontWeight: 800,
-                      fontSize: "0.72rem",
-                    },
-                  }}
-                >
-                  <Button
-                    variant="outlined"
-                    onClick={onOpenAdminUsers}
-                    startIcon={<AdminPanelSettingsIcon />}
-                    sx={{
-                      borderColor: `${theme.palette.primary.main}66`,
-                      color: theme.palette.primary.main,
-                      fontWeight: 700,
-                      fontSize: "0.8rem",
-                      borderRadius: "8px",
-                      px: 1.8,
-                      py: 0.5,
-                      background: theme.palette.custom.successBoxBg,
-                      "&:hover": {
-                        background: theme.palette.custom.successBoxBorder,
-                        borderColor: theme.palette.primary.main,
-                        boxShadow: `0 0 15px ${theme.palette.primary.main}4D`,
-                      },
-                    }}
-                  >
-                    Users
-                  </Button>
-                </Badge>
-              </Tooltip>
-            )}
-
-            {isAdmin && (
-              <Tooltip title="User Management">
-                <Badge
-                  badgeContent={pendingUsersCount}
-                  color="warning"
-                  overlap="circular"
-                  sx={{
-                    display: { xs: "inline-flex", sm: "none" },
-                    "& .MuiBadge-badge": {
-                      fontWeight: 800,
-                      fontSize: "0.68rem",
-                    },
-                  }}
-                >
-                  <IconButton
-                    onClick={onOpenAdminUsers}
-                    size="small"
-                    sx={{
-                      background: theme.palette.custom.successBoxBg,
-                      color: theme.palette.primary.main,
-                      border: `1px solid ${theme.palette.custom.successBoxBorder}`,
-                      borderRadius: "8px",
-                      width: 36,
-                      height: 36,
-                      "&:hover": {
-                        background: theme.palette.custom.successBoxBorder,
-                        boxShadow: `0 0 12px ${theme.palette.primary.main}66`,
-                      },
-                    }}
-                  >
-                    <AdminPanelSettingsIcon sx={{ fontSize: 19 }} />
-                  </IconButton>
-                </Badge>
-              </Tooltip>
-            )}
 
             <Tooltip title="View Graphical Reports & Analytics">
               <Button

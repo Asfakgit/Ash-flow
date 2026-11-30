@@ -31,9 +31,11 @@ import FavoriteIcon from "@mui/icons-material/Favorite";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import AnimationIcon from "@mui/icons-material/Animation";
+import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import { ThemeContext } from "../ThemeContext";
 import { SyncCloud } from "./FinanceAnimations";
 import AdminContact from "./AdminContact";
+import ReminderSettings from "./ReminderSettings";
 import {
   getAuthUser,
   syncOfflineQueue,
@@ -120,7 +122,15 @@ export default function SettingsModal({
   onLogout,
 }) {
   const theme = useTheme();
-  const { activeTheme, setTheme, animationsOn, setAnimationsOn } = useContext(ThemeContext);
+  const {
+    activeTheme,
+    setTheme,
+    animationsOn,
+    setAnimationsOn,
+    balanceBanner,
+    setBalanceBanner,
+    featureControls,
+  } = useContext(ThemeContext);
   const fileInputRef = useRef(null);
 
   const userObj = currentUser || getAuthUser();
@@ -662,44 +672,122 @@ export default function SettingsModal({
             </ToggleButtonGroup>
           </Box>
 
-          {/* Animations on/off (on by default, regardless of the OS setting) */}
-          <Box
-            sx={{
-              mt: 1,
-              px: 2,
-              py: 0.9,
-              borderRadius: 3,
-              bgcolor:
-                theme.palette.mode === "dark"
-                  ? "rgba(255, 255, 255, 0.03)"
-                  : "rgba(0, 0, 0, 0.02)",
-              border: `1px solid ${theme.palette.divider}`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <Box display="flex" alignItems="center" gap={1.2}>
-              <AnimationIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
-              <Box>
-                <Typography variant="body2" fontWeight="600" sx={{ fontSize: "0.88rem" }}>
-                  Animations
-                </Typography>
-                <Typography
-                  variant="caption"
-                  sx={{ color: theme.palette.text.secondary, fontSize: "0.72rem" }}
-                >
-                  Motion effects across the app
-                </Typography>
+          {/* Animations on/off (hidden when the admin sets it for this member) */}
+          {featureControls.animations === "user" && (
+            <Box
+              sx={{
+                mt: 1,
+                px: 2,
+                py: 0.9,
+                borderRadius: 3,
+                bgcolor:
+                  theme.palette.mode === "dark"
+                    ? "rgba(255, 255, 255, 0.03)"
+                    : "rgba(0, 0, 0, 0.02)",
+                border: `1px solid ${theme.palette.divider}`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Box display="flex" alignItems="center" gap={1.2}>
+                <AnimationIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
+                <Box>
+                  <Typography variant="body2" fontWeight="600" sx={{ fontSize: "0.88rem" }}>
+                    Animations
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{ color: theme.palette.text.secondary, fontSize: "0.72rem" }}
+                  >
+                    Motion effects across the app
+                  </Typography>
+                </Box>
               </Box>
+              <Switch
+                checked={animationsOn}
+                onChange={(e) => setAnimationsOn(e.target.checked)}
+                color="primary"
+                slotProps={{ input: { "aria-label": "Animations" } }}
+              />
             </Box>
-            <Switch
-              checked={animationsOn}
-              onChange={(e) => setAnimationsOn(e.target.checked)}
-              color="primary"
-              slotProps={{ input: { "aria-label": "Animations" } }}
-            />
-          </Box>
+          )}
+
+          {/* Which total to show above Person Balances */}
+          {featureControls.balanceSummary === "user" && (
+            <Box
+              sx={{
+                mt: 1,
+                px: 2,
+                py: 1,
+                borderRadius: 3,
+                bgcolor:
+                  theme.palette.mode === "dark"
+                    ? "rgba(255, 255, 255, 0.03)"
+                    : "rgba(0, 0, 0, 0.02)",
+                border: `1px solid ${theme.palette.divider}`,
+              }}
+            >
+              <Box display="flex" alignItems="center" gap={1.2} mb={0.9}>
+                <AccountBalanceWalletOutlinedIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
+                <Box>
+                  <Typography variant="body2" fontWeight="600" sx={{ fontSize: "0.88rem" }}>
+                    Balance summary
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{ color: theme.palette.text.secondary, fontSize: "0.72rem" }}
+                  >
+                    Total shown above Person Balances
+                  </Typography>
+                </Box>
+              </Box>
+              <ToggleButtonGroup
+                value={balanceBanner}
+                exclusive
+                onChange={(e, val) => val && setBalanceBanner(val)}
+                fullWidth
+                size="small"
+                aria-label="Balance summary"
+                sx={{
+                  p: 0.4,
+                  borderRadius: 2.5,
+                  bgcolor:
+                    theme.palette.mode === "dark"
+                      ? "rgba(255, 255, 255, 0.04)"
+                      : "rgba(0, 0, 0, 0.04)",
+                  "& .MuiToggleButtonGroup-grouped": {
+                    border: "none",
+                    borderRadius: "8px !important",
+                    py: 0.55,
+                    px: 0.5,
+                    fontWeight: 700,
+                    fontSize: "0.74rem",
+                    textTransform: "none",
+                    color: theme.palette.text.secondary,
+                    "&.Mui-selected, &.Mui-selected:hover": {
+                      color: "#ffffff",
+                      bgcolor:
+                        balanceBanner === "borrowed"
+                          ? "#EF4444"
+                          : balanceBanner === "lent"
+                          ? "#10B981"
+                          : balanceBanner === "both"
+                          ? theme.palette.primary.main
+                          : "#64748b",
+                    },
+                  },
+                }}
+              >
+                <ToggleButton value="borrowed">Borrowed</ToggleButton>
+                <ToggleButton value="lent">Lent</ToggleButton>
+                <ToggleButton value="both">Both</ToggleButton>
+                <ToggleButton value="off">Hide</ToggleButton>
+              </ToggleButtonGroup>
+            </Box>
+          )}
+
+          {!isAdmin && featureControls.reminder !== "off" && <ReminderSettings />}
         </Box>
 
         <Box>

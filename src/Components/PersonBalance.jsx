@@ -1,5 +1,5 @@
-import { useEffect, useState, useMemo, forwardRef } from "react";
-import { useTheme, alpha } from "@mui/material/styles";
+import { useEffect, useState, useMemo, forwardRef, useContext } from "react";
+import { useTheme, alpha, keyframes } from "@mui/material/styles";
 import {
   Table,
   TableHead,
@@ -25,12 +25,13 @@ import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
 import HistoryIcon from "@mui/icons-material/History";
 import PaymentsIcon from "@mui/icons-material/Payments";
-import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
-import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
+import ArrowDownwardRoundedIcon from "@mui/icons-material/ArrowDownwardRounded";
+import { ThemeContext } from "../ThemeContext";
 import soundEffects from "../Services/soundEffects";
 import TransactionAuditModal from "./TransactionAuditModal";
 import EditTransactionModal from "./EditTransactionModal";
-import { EmptyState, TransferFlow } from "./FinanceAnimations";
+import { CountUp, EmptyState } from "./FinanceAnimations";
 import {
   getRowVal,
   getDataRows,
@@ -45,6 +46,22 @@ const Transition = forwardRef(function Transition(props, ref) {
   return <Slide direction="up" ref={ref} {...props} />;
 });
 
+const OWE_RED = "#EF4444";
+const GET_GREEN = "#10B981";
+const owePulse = keyframes`
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+  70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+`;
+const oweShake = keyframes`
+  0%, 70%, 100% { transform: rotate(0deg); }
+  74% { transform: rotate(-14deg); }
+  78% { transform: rotate(12deg); }
+  82% { transform: rotate(-10deg); }
+  86% { transform: rotate(8deg); }
+  90% { transform: rotate(0deg); }
+`;
+
 function PersonBalance({
   transactions = [],
   loading = false,
@@ -54,6 +71,7 @@ function PersonBalance({
   onOpenAdd,
 }) {
   const theme = useTheme();
+  const { balanceBanner, animationsOn } = useContext(ThemeContext);
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [selectedTxForAudit, setSelectedTxForAudit] = useState(null);
   const [selectedTxForEdit, setSelectedTxForEdit] = useState(null);
@@ -141,6 +159,9 @@ function PersonBalance({
     letterSpacing: "0.05em",
     color: theme.palette.text.secondary,
     whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    minWidth: 0,
   };
 
   // Type filter for person transaction history ('all' | 'lent' | 'borrowed' | 'partial')
@@ -208,9 +229,7 @@ function PersonBalance({
     return set;
   }, [transactions]);
 
-  const [balanceFilter, setBalanceFilter] = useState("active"); // 'active' | 'settled'
-
-  const { activeEntries, settledEntries } = useMemo(() => {
+  const { activeEntries } = useMemo(() => {
     const rows = getDataRows(transactions);
     const balanceMap = {};
     const hasSettledMap = {};
@@ -281,20 +300,35 @@ function PersonBalance({
     return { activeEntries: active, settledEntries: settled };
   }, [transactions]);
 
-  const displayedEntries =
-    balanceFilter === "active" ? activeEntries : settledEntries;
+  const displayedEntries = activeEntries;
 
-  const balanceTotals = useMemo(() => {
-    let toGet = 0;
-    let toPay = 0;
-    activeEntries.forEach(([, bal]) => {
-      if (bal > 0) toGet += bal;
-      else toPay += -bal;
+  // What you've borrowed and still have to pay back (people with a negative balance).
+  const owedSummary = useMemo(() => {
+    let total = 0;
+    let count = 0;
+    let largest = null;
+    activeEntries.forEach(([person, bal]) => {
+      if (bal >= -0.005) return;
+      const owed = -bal;
+      total += owed;
+      count += 1;
+      if (!largest || owed > largest.amount) largest = { person, amount: owed };
     });
-    return [
-      { label: "To get back", value: toGet, color: "#10B981" },
-      { label: "You owe", value: toPay, color: "#EF4444" },
-    ];
+    return { total, count, largest };
+  }, [activeEntries]);
+
+  // What others still have to pay you back (people with a positive balance).
+  const lentSummary = useMemo(() => {
+    let total = 0;
+    let count = 0;
+    let largest = null;
+    activeEntries.forEach(([person, bal]) => {
+      if (bal <= 0.005) return;
+      total += bal;
+      count += 1;
+      if (!largest || bal > largest.amount) largest = { person, amount: bal };
+    });
+    return { total, count, largest };
   }, [activeEntries]);
 
   const handleSettlePerson = (person, balance) => {
@@ -339,7 +373,7 @@ function PersonBalance({
           showNotification({
             type: "success",
             title: "Account settled",
-            message: `${person} is all settled up. You'll find them under Settled.`,
+            message: `${person} is all settled up. Their full history is kept.`,
           });
         }
       } catch (err) {
@@ -428,6 +462,111 @@ function PersonBalance({
         boxSizing: "border-box",
       }}
     >
+      {(() => {
+        const dark = theme.palette.mode === "dark";
+        const cards = [];
+        if ((balanceBanner === "borrowed" || balanceBanner === "both") && owedSummary.total > 0.005) {
+          cards.push({ key: "owe", color: OWE_RED, label: "You owe", summary: owedSummary, alert: true, sub: "Pay first" });
+        }
+        if ((balanceBanner === "lent" || balanceBanner === "both") && lentSummary.total > 0.005) {
+          cards.push({ key: "get", color: GET_GREEN, label: "To get back", summary: lentSummary, alert: false, sub: "Biggest" });
+        }
+        if (!cards.length) return null;
+
+        return (
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.8, mb: { xs: 1, sm: 1.3 } }}>
+            {cards.map(({ key, color, label, summary, alert, sub }) => (
+              <Box
+                key={key}
+                role="status"
+                aria-live="polite"
+                sx={{
+                  flex: "1 1 220px",
+                  minWidth: 0,
+                  px: 1,
+                  py: 0.55,
+                  borderRadius: 2,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 0.9,
+                  border: `1px solid ${alpha(color, 0.45)}`,
+                  background: `linear-gradient(100deg, ${alpha(color, dark ? 0.2 : 0.1)} 0%, ${alpha(color, 0.04)} 100%)`,
+                  ...(alert && animationsOn && {
+                    animation: `${owePulse} 1.8s ease-out infinite`,
+                    "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                  }),
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    display: "grid",
+                    placeItems: "center",
+                    flexShrink: 0,
+                    color: "#fff",
+                    bgcolor: color,
+                    boxShadow: `0 0 10px ${alpha(color, 0.55)}`,
+                    ...(alert && animationsOn && {
+                      animation: `${oweShake} 2.4s ease-in-out infinite`,
+                      "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                    }),
+                  }}
+                >
+                  {alert ? (
+                    <WarningAmberRoundedIcon sx={{ fontSize: 15 }} />
+                  ) : (
+                    <ArrowDownwardRoundedIcon sx={{ fontSize: 15 }} />
+                  )}
+                </Box>
+
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography
+                    sx={{
+                      fontSize: "0.56rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      color: alpha(color, 0.95),
+                      lineHeight: 1.2,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {label} · {summary.count} {summary.count === 1 ? "person" : "people"}
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontWeight: 900,
+                      fontSize: { xs: "0.98rem", sm: "1.08rem" },
+                      letterSpacing: "-0.02em",
+                      lineHeight: 1.15,
+                      color,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    ₹<CountUp value={summary.total} />
+                  </Typography>
+                  {summary.largest && summary.count > 1 && (
+                    <Typography
+                      sx={{
+                        fontSize: "0.62rem",
+                        color: theme.palette.text.secondary,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {sub}: {summary.largest.person} · ₹{summary.largest.amount.toLocaleString("en-IN")}
+                    </Typography>
+                  )}
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        );
+      })()}
+
       <Box
         display="flex"
         alignItems="center"
@@ -464,52 +603,6 @@ function PersonBalance({
             >
               Person Balances
             </Typography>
-            <Box display="flex" alignItems="center" gap={0.5}>
-              <Chip
-                size="small"
-                clickable
-                onClick={() => setBalanceFilter("active")}
-                label={`Active (${activeEntries.length})`}
-                sx={{
-                  height: 20,
-                  fontSize: "0.68rem",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  color: balanceFilter === "active" ? "#10b981" : theme.palette.text.secondary,
-                  bgcolor:
-                    balanceFilter === "active"
-                      ? "rgba(16, 185, 129, 0.16)"
-                      : "rgba(148, 163, 184, 0.1)",
-                  border: `1px solid ${
-                    balanceFilter === "active"
-                      ? "rgba(16, 185, 129, 0.4)"
-                      : theme.palette.divider
-                  }`,
-                }}
-              />
-              <Chip
-                size="small"
-                clickable
-                onClick={() => setBalanceFilter("settled")}
-                label={`Settled (${settledEntries.length})`}
-                sx={{
-                  height: 20,
-                  fontSize: "0.68rem",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  color: balanceFilter === "settled" ? "#94a3b8" : theme.palette.text.secondary,
-                  bgcolor:
-                    balanceFilter === "settled"
-                      ? "rgba(148, 163, 184, 0.22)"
-                      : "rgba(148, 163, 184, 0.08)",
-                  border: `1px solid ${
-                    balanceFilter === "settled"
-                      ? "rgba(148, 163, 184, 0.4)"
-                      : theme.palette.divider
-                  }`,
-                }}
-              />
-            </Box>
           </Box>
         </Box>
 
@@ -551,53 +644,6 @@ function PersonBalance({
         )}
       </Box>
 
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: { xs: 0.8, sm: 1.2 },
-          mb: { xs: 1.2, sm: 1.6 },
-        }}
-      >
-        {balanceTotals.map((t) => (
-          <Box
-            key={t.label}
-            sx={{
-              px: { xs: 1.2, sm: 1.6 },
-              py: { xs: 0.8, sm: 1 },
-              borderRadius: 2,
-              border: `1px solid ${alpha(t.color, 0.25)}`,
-              bgcolor: alpha(t.color, theme.palette.mode === "dark" ? 0.08 : 0.06),
-              minWidth: 0,
-            }}
-          >
-            <Typography
-              sx={{
-                fontSize: { xs: "0.62rem", sm: "0.68rem" },
-                fontWeight: 700,
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                color: theme.palette.text.secondary,
-              }}
-            >
-              {t.label}
-            </Typography>
-            <Typography
-              sx={{
-                fontWeight: 900,
-                fontSize: { xs: "1.15rem", sm: "1.45rem" },
-                lineHeight: 1.2,
-                color: t.color,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              ₹{t.value.toLocaleString("en-IN")}
-            </Typography>
-          </Box>
-        ))}
-      </Box>
 
       <Box
         sx={{
@@ -622,11 +668,13 @@ function PersonBalance({
               <TableCell
                 sx={{
                   pl: { xs: 1, sm: 2 },
+                  py: 0.6,
+                  lineHeight: 1.2,
                   backgroundColor:
                     theme.palette.custom.tableHeaderBg ||
                     theme.palette.background.paper,
                   fontWeight: 700,
-                  fontSize: "0.75rem",
+                  fontSize: "0.68rem",
                   letterSpacing: "0.06em",
                   textTransform: "uppercase",
                   color: theme.palette.text.secondary,
@@ -638,11 +686,13 @@ function PersonBalance({
                 align="right"
                 sx={{
                   pr: { xs: 1, sm: 2 },
+                  py: 0.6,
+                  lineHeight: 1.2,
                   backgroundColor:
                     theme.palette.custom.tableHeaderBg ||
                     theme.palette.background.paper,
                   fontWeight: 700,
-                  fontSize: "0.75rem",
+                  fontSize: "0.68rem",
                   letterSpacing: "0.06em",
                   textTransform: "uppercase",
                   color: theme.palette.text.secondary,
@@ -661,9 +711,7 @@ function PersonBalance({
                     variant={
                       loading && transactions.length === 0
                         ? "loading"
-                        : balanceFilter === "active"
-                        ? "balanced"
-                        : "empty"
+                        : "balanced"
                     }
                   >
                     <Typography
@@ -672,9 +720,7 @@ function PersonBalance({
                     >
                       {loading && transactions.length === 0
                         ? "Loading balances…"
-                        : balanceFilter === "active"
-                        ? "No active balances."
-                        : "No settled or closed accounts."}
+                        : "No active balances."}
                     </Typography>
                   </EmptyState>
                 </TableCell>
@@ -684,7 +730,7 @@ function PersonBalance({
                 const initial = person ? person.charAt(0).toUpperCase() : "?";
                 const isPositive = balance > 0;
                 const isNegative = balance < 0;
-                const isSettledRow = balanceFilter === "settled" || Math.abs(balance) < 0.01;
+                const isSettledRow = Math.abs(balance) < 0.01;
 
                 return (
                   <TableRow
@@ -705,14 +751,14 @@ function PersonBalance({
                       },
                     }}
                   >
-                    <TableCell sx={{ py: 0.9, pl: { xs: 0, sm: 2 } }}>
+                    <TableCell sx={{ py: 0.45, pl: { xs: 0, sm: 2 } }}>
                       <Tooltip title="Click to view complete history">
                         <Box display="flex" alignItems="center" gap={1.2}>
                           <Avatar
                             sx={{
-                              width: { xs: 28, sm: 32 },
-                              height: { xs: 28, sm: 32 },
-                              fontSize: { xs: "0.75rem", sm: "0.85rem" },
+                              width: { xs: 24, sm: 28 },
+                              height: { xs: 24, sm: 28 },
+                              fontSize: { xs: "0.7rem", sm: "0.78rem" },
                               fontWeight: "700",
                               bgcolor: isPositive
                                 ? theme.palette.custom.successBoxBorder
@@ -746,7 +792,7 @@ function PersonBalance({
 
                     <TableCell
                       align="right"
-                      sx={{ py: 0.9, pr: { xs: 0, sm: 2 } }}
+                      sx={{ py: 0.45, pr: { xs: 0, sm: 2 } }}
                     >
                       {isSettledRow ? (
                         <Chip
@@ -756,7 +802,7 @@ function PersonBalance({
                             fontWeight: 700,
                             borderRadius: "6px",
                             px: 0.75,
-                            py: 1.5,
+                            height: 22,
                             fontSize: { xs: "0.7rem", sm: "0.75rem" },
                             backgroundColor: "rgba(148, 163, 184, 0.14)",
                             color: "#94a3b8",
@@ -775,7 +821,7 @@ function PersonBalance({
                             fontWeight: 700,
                             borderRadius: "6px",
                             px: 0.75,
-                            py: 1.5,
+                            height: 22,
                             cursor: "pointer",
                             fontSize: { xs: "0.7rem", sm: "0.75rem" },
                             backgroundColor: isPositive
@@ -966,7 +1012,7 @@ function PersonBalance({
                   borderLeft: `1px solid ${theme.palette.divider}`,
                 }}
               >
-                <Typography sx={summaryLabelSx}>{col.label}</Typography>
+                <Typography sx={{ ...summaryLabelSx, whiteSpace: "normal", lineHeight: 1.2 }}>{col.label}</Typography>
                 <Typography
                   sx={{
                     mt: 0.3,
@@ -1006,35 +1052,35 @@ function PersonBalance({
                 {personStats.net > 0 ? "All paid back?" : "Paid it all back?"}
               </Typography>
               <Button
-                variant="text"
+                variant="contained"
                 size="small"
+                disableElevation
                 onClick={() => handleSettlePerson(selectedPerson, personStats.net)}
-                startIcon={<CheckCircleOutlineIcon sx={{ fontSize: "0.95rem !important" }} />}
+                startIcon={<CheckCircleOutlineIcon sx={{ fontSize: "1rem !important" }} />}
                 sx={{
-                  px: 1,
-                  py: 0.25,
+                  my: 0.5,
+                  px: 1.4,
+                  py: 0.45,
                   minHeight: 0,
-                  borderRadius: "8px",
-                  fontWeight: 600,
-                  fontSize: { xs: "0.72rem", sm: "0.78rem" },
+                  borderRadius: "10px",
+                  fontWeight: 700,
+                  fontSize: { xs: "0.74rem", sm: "0.8rem" },
                   textTransform: "none",
-                  color: theme.palette.text.primary,
-                  "&:hover": { bgcolor: alpha(theme.palette.text.primary, 0.06) },
+                  whiteSpace: "nowrap",
+                  color: "#fff",
+                  background: theme.palette.custom.primaryGradient || theme.palette.primary.main,
+                  boxShadow: `0 2px 8px ${alpha(theme.palette.primary.main, 0.35)}`,
+                  "&:hover": {
+                    background: theme.palette.custom.primaryHoverGradient || theme.palette.primary.dark,
+                    boxShadow: `0 4px 12px ${alpha(theme.palette.primary.main, 0.45)}`,
+                  },
+                  "&:active": { transform: "scale(0.97)" },
                 }}
               >
                 Settle account
               </Button>
             </Box>
           )}
-        </Box>
-
-        {/* Animated money flow: who gave money to whom (follows the net position) */}
-        <Box sx={{ maxWidth: 380, width: "100%", mx: "auto", pt: { xs: 1.5, sm: 2 } }}>
-          <TransferFlow
-            mode={personStats.net > 0 ? "out" : personStats.net < 0 ? "in" : "settled"}
-            tone={personStats.net > 0 ? "#10B981" : personStats.net < 0 ? "#EF4444" : "#94a3b8"}
-            personName={capitalizeName(selectedPerson || "")}
-          />
         </Box>
 
         <Box>

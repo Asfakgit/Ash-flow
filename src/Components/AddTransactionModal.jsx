@@ -1,4 +1,5 @@
-import React, { useState, useMemo, forwardRef, useEffect } from "react";
+import React, { useState, useMemo, forwardRef, useEffect, useContext } from "react";
+import { ThemeContext } from "../ThemeContext";
 import { 
   Dialog,
   DialogTitle,
@@ -68,6 +69,7 @@ export default function AddTransactionModal({
   initialType = "Lent",
 }) {
   const theme = useTheme();
+  const { animationsOn } = useContext(ThemeContext);
 
   const [person, setPerson] = useState(initialPerson || "");
   const [amount, setAmount] = useState("");
@@ -307,13 +309,15 @@ export default function AddTransactionModal({
           gap: { xs: 2, sm: 2.5 },
         }}
       >
-        <Box sx={{ maxWidth: 380, width: "100%", mx: "auto", mt: { xs: 1.5, sm: 2 } }}>
-          <TransferFlow
-            mode={type === "Lent" ? "out" : type === "Borrowed" ? "in" : "exchange"}
-            tone={type === "Lent" ? "#10B981" : type === "Borrowed" ? "#EF4444" : "#0A84FF"}
-            personName={person}
-          />
-        </Box>
+        {animationsOn && (
+          <Box sx={{ maxWidth: 380, width: "100%", mx: "auto", mt: { xs: 1.5, sm: 2 } }}>
+            <TransferFlow
+              mode={type === "Lent" ? "out" : type === "Borrowed" ? "in" : "exchange"}
+              tone={type === "Lent" ? "#10B981" : type === "Borrowed" ? "#EF4444" : "#0A84FF"}
+              personName={person}
+            />
+          </Box>
+        )}
 
         <Box>
           <Autocomplete

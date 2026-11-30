@@ -37,7 +37,35 @@ const USERS_HEADERS = [
   "premium_amount_paid",
   "premium_payment_method",
   "premium_payment_ref",
+  "feature_controls",
 ];
+
+// Per-member settings the admin can take over. "user" = the member decides.
+const FEATURE_CONTROL_OPTIONS = {
+  reminder: ["user", "off"],
+  balanceSummary: ["user", "borrowed", "lent", "both", "off"],
+  animations: ["user", "on", "off"],
+};
+const FEATURE_CONTROLS_COL = 24;
+
+function parseFeatureControls_(raw) {
+  let obj = {};
+  if (raw && typeof raw === "object") {
+    obj = raw;
+  } else {
+    try {
+      obj = JSON.parse(raw || "{}") || {};
+    } catch (e) {
+      obj = {};
+    }
+  }
+  const clean = {};
+  Object.keys(FEATURE_CONTROL_OPTIONS).forEach(function (key) {
+    const value = String(obj[key] || "user");
+    clean[key] = FEATURE_CONTROL_OPTIONS[key].indexOf(value) !== -1 ? value : "user";
+  });
+  return clean;
+}
 const PREMIUM_AUDIT_SHEET_NAME = "Premium_Audits";
 const PREMIUM_AUDIT_HEADERS = [
   "audit_id",
@@ -144,6 +172,9 @@ function doPost(e) {
         if (user) {
           const sheet = getUsersSheet_();
           sheet.getRange(user.rowIndex, 9).setValue("");
+          if (data.pushToken) {
+            removePushToken_(user.username, String(data.pushToken).trim());
+          }
         }
       }
       return json_({ success: true, message: "Logged out successfully." });
@@ -231,6 +262,35 @@ function doPost(e) {
 
     if (action === "get_user_subscription") {
       return handleGetUserSubscription_(data);
+    }
+
+    if (action === "admin_set_feature_controls") {
+      lock = LockService.getScriptLock();
+      lock.waitLock(10000);
+      lockAcquired = true;
+      return handleAdminSetFeatureControls_(data);
+    }
+
+    // ==========================================
+    // 2.4. DAILY REMINDERS & PUSH NOTIFICATIONS
+    // ==========================================
+    if (action === "get_reminder") {
+      return handleGetReminder_(data);
+    }
+
+    if (
+      action === "save_reminder" ||
+      action === "register_push_token" ||
+      action === "unregister_push_token" ||
+      action === "send_test_reminder"
+    ) {
+      lock = LockService.getScriptLock();
+      lock.waitLock(10000);
+      lockAcquired = true;
+      if (action === "save_reminder") return handleSaveReminder_(data);
+      if (action === "register_push_token") return handleRegisterPushToken_(data);
+      if (action === "unregister_push_token") return handleUnregisterPushToken_(data);
+      return handleSendTestReminder_(data);
     }
 
     if (
@@ -556,6 +616,7 @@ function findUserByUsername_(username) {
         premiumExpiresAt: rows[i][16] || "",
         premiumGrantedBy: rows[i][17] || "",
         premiumUpdatedAt: rows[i][18] || "",
+        featureControls: parseFeatureControls_(rows[i][23]),
       };
     }
   }
@@ -590,6 +651,7 @@ function findUserByToken_(token) {
         premiumExpiresAt: rows[i][16] || "",
         premiumGrantedBy: rows[i][17] || "",
         premiumUpdatedAt: rows[i][18] || "",
+        featureControls: parseFeatureControls_(rows[i][23]),
       };
     }
   }
@@ -754,6 +816,7 @@ function handleLogin_(data) {
       sheetName: sheetName,
       allowAdminView: user.allowAdminView,
       avatar: user.avatar || "",
+      featureControls: user.featureControls,
       subscription: {
         membershipStatus: user.membershipStatus || "STANDARD",
         isPremiumActive: isPremiumActive,
@@ -816,6 +879,7 @@ function handleAdminGetUsers_(data) {
       premiumAmountPaid: Number(r[20]) || 0,
       premiumPaymentMethod: r[21] || "",
       premiumPaymentRef: r[22] || "",
+      featureControls: parseFeatureControls_(r[23]),
     });
   }
 
@@ -1501,6 +1565,7 @@ function handleGetUserSubscription_(data) {
   return json_({
     success: true,
     isPremiumActive: isPremiumActive,
+    featureControls: user.featureControls,
     subscription: {
       membershipStatus: user.membershipStatus || "STANDARD",
       isPremiumActive: isPremiumActive,
@@ -1537,6 +1602,9 @@ function setupAshFlowSheets() {
     // 3. Premium Audits Sheet (with 12 columns)
     const auditSheet = getPremiumAuditSheet_();
 
+    // 4. Daily reminder settings and device tokens
+    getRemindersSheet_();
+
     Logger.log("✅ AshFlow sheets successfully verified and expanded.");
     return {
       success: true,
@@ -1558,3 +1626,629 @@ function setupAshFlowSheets() {
 }
 
 
+
+// ==========================================
+// DAILY REMINDERS & FIREBASE PUSH (FCM HTTP v1)
+// ==========================================
+// One-time setup in the Apps Script editor:
+//   1. Project Settings → Script Properties → add FIREBASE_SERVICE_ACCOUNT
+//      with the full JSON of a Firebase service-account key.
+//   2. Run installReminderTrigger() once (it checks for due reminders every 5 minutes).
+const REMINDERS_SHEET_NAME = "Reminders";
+const REMINDERS_HEADERS = [
+  "username",
+  "enabled",
+  "time",
+  "days",
+  "timezone",
+  "push_tokens",
+  "last_sent_date",
+  "updated_at",
+];
+const REMINDER_SEND_WINDOW_MINUTES = 90;
+
+function getRemindersSheet_() {
+  const ss = getSpreadsheet_();
+  let sheet = ss.getSheetByName(REMINDERS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(REMINDERS_SHEET_NAME);
+  }
+  const header = sheet.getLastRow() > 0
+    ? sheet.getRange(1, 1, 1, REMINDERS_HEADERS.length).getValues()[0]
+    : [];
+  if (header.join("|") !== REMINDERS_HEADERS.join("|")) {
+    ensureSheetCapacity_(sheet, REMINDERS_HEADERS.length);
+    sheet.getRange(1, 1, 1, REMINDERS_HEADERS.length).setValues([REMINDERS_HEADERS]);
+    sheet.getRange(1, 1, 1, REMINDERS_HEADERS.length).setFontWeight("bold");
+    // Keep time/date columns as plain text so Sheets never turns "21:00" into a date.
+    sheet.getRange("C:C").setNumberFormat("@");
+    sheet.getRange("G:G").setNumberFormat("@");
+  }
+  return sheet;
+}
+
+function parseReminderRow_(row, rowIndex) {
+  let tokens = [];
+  try {
+    tokens = JSON.parse(row[5] || "[]");
+    if (!Array.isArray(tokens)) tokens = [];
+  } catch (e) {
+    tokens = [];
+  }
+  return {
+    rowIndex: rowIndex,
+    username: String(row[0] || ""),
+    enabled: String(row[1]).toUpperCase() === "TRUE" || row[1] === true,
+    time: normalizeReminderTime_(row[2]),
+    days: String(row[3] || "0,1,2,3,4,5,6"),
+    timezone: String(row[4] || "Asia/Kolkata"),
+    tokens: tokens,
+    lastSentDate: String(row[6] || ""),
+    updatedAt: String(row[7] || ""),
+  };
+}
+
+function normalizeReminderTime_(value) {
+  if (value instanceof Date) {
+    return Utilities.formatDate(value, getSpreadsheet_().getSpreadsheetTimeZone(), "HH:mm");
+  }
+  const m = String(value || "").match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return "21:00";
+  return ("0" + Math.min(23, Number(m[1]))).slice(-2) + ":" + m[2];
+}
+
+function findReminder_(username) {
+  const sheet = getRemindersSheet_();
+  const rows = sheet.getDataRange().getValues();
+  const key = String(username || "").toLowerCase();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).toLowerCase() === key) {
+      return { sheet: sheet, reminder: parseReminderRow_(rows[i], i + 1) };
+    }
+  }
+  return { sheet: sheet, reminder: null };
+}
+
+function writeReminder_(sheet, reminder) {
+  const values = [[
+    reminder.username,
+    reminder.enabled ? "TRUE" : "FALSE",
+    reminder.time,
+    reminder.days,
+    reminder.timezone,
+    JSON.stringify(reminder.tokens || []),
+    reminder.lastSentDate || "",
+    new Date().toISOString(),
+  ]];
+  if (reminder.rowIndex) {
+    sheet.getRange(reminder.rowIndex, 1, 1, REMINDERS_HEADERS.length).setValues(values);
+  } else {
+    sheet.appendRow(values[0]);
+    reminder.rowIndex = sheet.getLastRow();
+  }
+}
+
+function defaultReminder_(username) {
+  return {
+    rowIndex: null,
+    username: username,
+    enabled: false,
+    time: "21:00",
+    days: "0,1,2,3,4,5,6",
+    timezone: "Asia/Kolkata",
+    tokens: [],
+    lastSentDate: "",
+  };
+}
+
+function publicReminder_(reminder, user) {
+  return {
+    adminDisabled: Boolean(user && user.featureControls && user.featureControls.reminder === "off"),
+    enabled: reminder.enabled,
+    time: reminder.time,
+    days: reminder.days.split(",").filter(function (d) { return d !== ""; }).map(Number),
+    timezone: reminder.timezone,
+    deviceCount: (reminder.tokens || []).length,
+    pushConfigured: Boolean(PropertiesService.getScriptProperties().getProperty("FIREBASE_SERVICE_ACCOUNT")),
+  };
+}
+
+function requireApprovedUser_(token) {
+  const user = findUserByToken_(token);
+  if (!user || user.status !== "APPROVED") return null;
+  return user;
+}
+
+function handleGetReminder_(data) {
+  const user = requireApprovedUser_(data.token);
+  if (!user) return json_({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired session." });
+  const found = findReminder_(user.username);
+  return json_({ success: true, reminder: publicReminder_(found.reminder || defaultReminder_(user.username), user) });
+}
+
+function handleSaveReminder_(data) {
+  const user = requireApprovedUser_(data.token);
+  if (!user) return json_({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired session." });
+  if (user.featureControls.reminder === "off" && data.enabled) {
+    return json_({ success: false, message: "Daily reminders are turned off for your account by the admin." });
+  }
+  const found = findReminder_(user.username);
+  const reminder = found.reminder || defaultReminder_(user.username);
+
+  if (data.enabled !== undefined) reminder.enabled = Boolean(data.enabled);
+  if (data.time !== undefined) reminder.time = normalizeReminderTime_(data.time);
+  if (Array.isArray(data.days)) {
+    const days = data.days
+      .map(Number)
+      .filter(function (d) { return d >= 0 && d <= 6; });
+    reminder.days = days.join(",");
+  }
+  if (data.timezone) reminder.timezone = String(data.timezone);
+  // A changed time should still fire today if it is later than now.
+  reminder.lastSentDate = "";
+
+  writeReminder_(found.sheet, reminder);
+  return json_({ success: true, reminder: publicReminder_(reminder, user) });
+}
+
+function handleRegisterPushToken_(data) {
+  const user = requireApprovedUser_(data.token);
+  if (!user) return json_({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired session." });
+  const pushToken = String(data.pushToken || "").trim();
+  if (!pushToken) return json_({ success: false, message: "Missing device token." });
+
+  const found = findReminder_(user.username);
+  const reminder = found.reminder || defaultReminder_(user.username);
+  reminder.tokens = (reminder.tokens || []).filter(function (t) { return t.token !== pushToken; });
+  reminder.tokens.push({
+    token: pushToken,
+    platform: String(data.platform || "web"),
+    updatedAt: new Date().toISOString(),
+  });
+  // Keep the 5 most recent devices.
+  reminder.tokens = reminder.tokens.slice(-5);
+  writeReminder_(found.sheet, reminder);
+  return json_({ success: true, reminder: publicReminder_(reminder, user) });
+}
+
+function removePushToken_(username, pushToken) {
+  const found = findReminder_(username);
+  if (!found.reminder) return;
+  const before = found.reminder.tokens.length;
+  found.reminder.tokens = found.reminder.tokens.filter(function (t) { return t.token !== pushToken; });
+  if (found.reminder.tokens.length !== before) writeReminder_(found.sheet, found.reminder);
+}
+
+function handleUnregisterPushToken_(data) {
+  const user = requireApprovedUser_(data.token);
+  if (!user) return json_({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired session." });
+  removePushToken_(user.username, String(data.pushToken || "").trim());
+  return json_({ success: true });
+}
+
+function handleSendTestReminder_(data) {
+  const user = requireApprovedUser_(data.token);
+  if (!user) return json_({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired session." });
+  if (user.featureControls.reminder === "off") {
+    return json_({ success: false, message: "Daily reminders are turned off for your account by the admin." });
+  }
+  const found = findReminder_(user.username);
+  const reminder = found.reminder || defaultReminder_(user.username);
+  if (!reminder.tokens.length) {
+    return json_({ success: false, message: "No device is registered for notifications yet." });
+  }
+  const result = sendReminderToUser_(user, reminder, found.sheet);
+  return json_({
+    success: result.sent > 0,
+    sent: result.sent,
+    message: result.sent > 0 ? "Test notification sent." : result.error || "Could not send the notification.",
+    summary: result.summary,
+  });
+}
+
+// ---------- Today's summary ----------
+
+function reminderDateKey_(value, sheetTz) {
+  if (value instanceof Date) {
+    return Utilities.formatDate(value, sheetTz, "dd/MM/yyyy");
+  }
+  const s = String(value || "").trim().split("T")[0].split(" ")[0];
+  let m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (m) return ("0" + m[1]).slice(-2) + "/" + ("0" + m[2]).slice(-2) + "/" + m[3];
+  m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (m) return ("0" + m[3]).slice(-2) + "/" + ("0" + m[2]).slice(-2) + "/" + m[1];
+  return "";
+}
+
+function capitalizeReminderName_(name) {
+  return String(name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+}
+
+function formatRupees_(n) {
+  const v = Math.round(Math.abs(Number(n) || 0));
+  const s = String(v);
+  if (s.length <= 3) return "₹" + s;
+  const last3 = s.slice(-3);
+  const rest = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",");
+  return "₹" + rest + "," + last3;
+}
+
+// Mirrors the balance rules in PersonBalance.jsx so the numbers match the app.
+function buildDailySummary_(user, timezone) {
+  const sheetName =
+    user.sheetName ||
+    (user.role === "ADMIN" ? DEFAULT_TAB : "User_" + sanitizeSheetName_(user.username));
+  const sheet = getUserSheet_(sheetName);
+  const sheetTz = getSpreadsheet_().getSpreadsheetTimeZone();
+  const todayKey = Utilities.formatDate(new Date(), timezone, "dd/MM/yyyy");
+  const rows = sheet.getDataRange().getValues().slice(1).filter(function (r) {
+    return String(r[1] || "").trim() !== "" && String(r[1]).toLowerCase() !== "person";
+  });
+  rows.sort(function (a, b) { return (Number(a[0]) || 0) - (Number(b[0]) || 0); });
+
+  const balance = {};
+  const closed = {};
+  const today = { lent: 0, borrowed: 0, received: 0, paid: 0, lentTo: [], borrowedFrom: [], count: 0 };
+
+  rows.forEach(function (r) {
+    const person = capitalizeReminderName_(r[1]);
+    const amount = parseFloat(r[2]) || 0;
+    let type = String(r[3] || "").trim().toLowerCase();
+    if (type === "click" || !type) type = "lent";
+    const notes = String(r[5] || "").toLowerCase();
+    if (balance[person] === undefined) balance[person] = 0;
+    const before = balance[person];
+    const isToday = reminderDateKey_(r[4], sheetTz) === todayKey;
+
+    if (type.indexOf("settled") !== -1) {
+      if (notes.indexOf("full payment") !== -1 || notes.indexOf("close account") !== -1) {
+        if (isToday && before > 0) today.received += before;
+        if (isToday && before < 0) today.paid += -before;
+        balance[person] = 0;
+        closed[person] = true;
+      } else if (before > 0) {
+        if (isToday) today.received += Math.min(amount, before);
+        balance[person] = Math.max(0, before - amount);
+      } else if (before < 0) {
+        if (isToday) today.paid += Math.min(amount, -before);
+        balance[person] = Math.min(0, before + amount);
+      }
+    } else if (type === "lent") {
+      balance[person] = before + amount;
+      closed[person] = false;
+      if (isToday) {
+        today.lent += amount;
+        if (today.lentTo.indexOf(person) === -1) today.lentTo.push(person);
+      }
+    } else if (type === "borrowed") {
+      balance[person] = before - amount;
+      closed[person] = false;
+      if (isToday) {
+        today.borrowed += amount;
+        if (today.borrowedFrom.indexOf(person) === -1) today.borrowedFrom.push(person);
+      }
+    } else if (type === "partial payment") {
+      if (before > 0) {
+        balance[person] = before - amount;
+        if (isToday) today.received += amount;
+      } else if (before < 0) {
+        balance[person] = before + amount;
+        if (isToday) today.paid += amount;
+      }
+      closed[person] = false;
+    }
+    if (isToday) today.count += 1;
+  });
+
+  let toGet = 0;
+  let toPay = 0;
+  Object.keys(balance).forEach(function (p) {
+    const b = balance[p];
+    if (closed[p] || Math.abs(b) < 0.01) return;
+    if (b > 0) toGet += b;
+    else toPay += -b;
+  });
+
+  return {
+    date: todayKey,
+    today: today,
+    totals: { toGet: toGet, toPay: toPay, net: toGet - toPay },
+  };
+}
+
+function listNames_(names) {
+  if (names.length <= 2) return names.join(", ");
+  return names.slice(0, 2).join(", ") + " +" + (names.length - 2);
+}
+
+function formatReminderMessage_(summary, timezone) {
+  const t = summary.today;
+  const dayLabel = Utilities.formatDate(new Date(), timezone, "d MMM");
+  const lines = [];
+  if (t.count === 0) {
+    lines.push("No new entries today.");
+  } else {
+    if (t.lent > 0) lines.push("Lent " + formatRupees_(t.lent) + " → " + listNames_(t.lentTo));
+    if (t.borrowed > 0) lines.push("Borrowed " + formatRupees_(t.borrowed) + " ← " + listNames_(t.borrowedFrom));
+    if (t.received > 0) lines.push("Got back " + formatRupees_(t.received));
+    if (t.paid > 0) lines.push("Paid back " + formatRupees_(t.paid));
+  }
+  lines.push(
+    "To get back " + formatRupees_(summary.totals.toGet) + " · You owe " + formatRupees_(summary.totals.toPay)
+  );
+  return {
+    title: "Today's summary · " + dayLabel,
+    body: lines.join("\n"),
+  };
+}
+
+// ---------- FCM sending ----------
+
+// Returns { account } when the key is usable, otherwise { error } saying what is wrong.
+function readFirebaseServiceAccount_() {
+  const raw = PropertiesService.getScriptProperties().getProperty("FIREBASE_SERVICE_ACCOUNT");
+  if (!raw || !String(raw).trim()) {
+    return {
+      error:
+        "Script Property FIREBASE_SERVICE_ACCOUNT was not found in this Apps Script project. " +
+        "Check the name (no spaces) and that it was saved.",
+    };
+  }
+  let account;
+  try {
+    account = JSON.parse(String(raw).trim());
+  } catch (e) {
+    return {
+      error:
+        "FIREBASE_SERVICE_ACCOUNT is not valid JSON. Paste the whole downloaded key file, " +
+        "from the first { to the last }.",
+    };
+  }
+  const missing = ["project_id", "client_email", "private_key"].filter(function (k) {
+    return !account[k];
+  });
+  if (missing.length) {
+    return {
+      error:
+        "FIREBASE_SERVICE_ACCOUNT is missing " + missing.join(", ") +
+        ". Use the key from Firebase → Project settings → Service accounts → Generate new private key.",
+    };
+  }
+  return { account: account };
+}
+
+function getFirebaseServiceAccount_() {
+  return readFirebaseServiceAccount_().account || null;
+}
+
+/** Run from the editor to check the push setup; the result is shown in the Execution log. */
+function checkPushSetup() {
+  const result = readFirebaseServiceAccount_();
+  if (result.error) {
+    Logger.log("❌ " + result.error);
+    return result.error;
+  }
+  try {
+    getFcmAccessToken_(result.account);
+  } catch (err) {
+    Logger.log("❌ Key found but Google rejected it: " + err.message);
+    return err.message;
+  }
+  const hasTrigger = ScriptApp.getProjectTriggers().some(function (t) {
+    return t.getHandlerFunction() === "sendDueReminders";
+  });
+  const msg =
+    "✅ Firebase key works (project " + result.account.project_id + "). " +
+    (hasTrigger ? "Reminder trigger is installed." : "Now run installReminderTrigger once.");
+  Logger.log(msg);
+  return msg;
+}
+
+function base64UrlEncode_(value) {
+  return Utilities.base64EncodeWebSafe(value).replace(/=+$/, "");
+}
+
+function getFcmAccessToken_(account) {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get("fcm_access_token");
+  if (cached) return cached;
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncode_(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64UrlEncode_(JSON.stringify({
+    iss: account.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600,
+  }));
+  const signature = base64UrlEncode_(
+    Utilities.computeRsaSha256Signature(header + "." + claims, account.private_key)
+  );
+  const res = UrlFetchApp.fetch("https://oauth2.googleapis.com/token", {
+    method: "post",
+    payload: {
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: header + "." + claims + "." + signature,
+    },
+    muteHttpExceptions: true,
+  });
+  const body = JSON.parse(res.getContentText() || "{}");
+  if (!body.access_token) {
+    throw new Error("Firebase auth failed: " + (body.error_description || body.error || res.getResponseCode()));
+  }
+  cache.put("fcm_access_token", body.access_token, 3000);
+  return body.access_token;
+}
+
+function sendFcmMessage_(account, accessToken, deviceToken, message) {
+  const payload = {
+    message: {
+      token: deviceToken,
+      notification: { title: message.title, body: message.body },
+      data: { type: "daily_reminder", date: message.date || "" },
+      android: {
+        priority: "HIGH",
+        notification: {
+          channel_id: "daily_reminders",
+          sound: "default",
+          default_vibrate_timings: true,
+          notification_priority: "PRIORITY_HIGH",
+          tag: "ashflow_daily_reminder",
+        },
+      },
+      webpush: {
+        headers: { Urgency: "high", TTL: "21600" },
+        notification: {
+          title: message.title,
+          body: message.body,
+          icon: "./favicon.png",
+          tag: "ashflow_daily_reminder",
+          renotify: true,
+        },
+      },
+    },
+  };
+  const res = UrlFetchApp.fetch(
+    "https://fcm.googleapis.com/v1/projects/" + account.project_id + "/messages:send",
+    {
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + accessToken },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true,
+    }
+  );
+  const code = res.getResponseCode();
+  const text = res.getContentText() || "";
+  return {
+    ok: code >= 200 && code < 300,
+    // The device uninstalled the app or the token expired: forget it.
+    invalidToken: code === 404 || (code === 400 && text.indexOf("INVALID_ARGUMENT") !== -1 && text.indexOf("token") !== -1) || text.indexOf("UNREGISTERED") !== -1,
+    error: code >= 300 ? "FCM " + code + ": " + text.slice(0, 200) : "",
+  };
+}
+
+function sendReminderToUser_(user, reminder, sheet) {
+  const setup = readFirebaseServiceAccount_();
+  if (setup.error) {
+    return { sent: 0, error: "Push is not set up on the server yet: " + setup.error };
+  }
+  const account = setup.account;
+  const summary = buildDailySummary_(user, reminder.timezone);
+  const message = formatReminderMessage_(summary, reminder.timezone);
+  message.date = summary.date;
+
+  const accessToken = getFcmAccessToken_(account);
+  let sent = 0;
+  let lastError = "";
+  const keep = [];
+  (reminder.tokens || []).forEach(function (t) {
+    const result = sendFcmMessage_(account, accessToken, t.token, message);
+    if (result.ok) sent += 1;
+    if (!result.invalidToken) keep.push(t);
+    if (result.error) lastError = result.error;
+  });
+  if (keep.length !== reminder.tokens.length) {
+    reminder.tokens = keep;
+    writeReminder_(sheet, reminder);
+  }
+  return { sent: sent, error: lastError, summary: summary, message: message };
+}
+
+/** Time-driven trigger: runs every 5 minutes and sends any reminder that is due. */
+function sendDueReminders() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    if (!getFirebaseServiceAccount_()) return;
+    const sheet = getRemindersSheet_();
+    const rows = sheet.getDataRange().getValues();
+    const now = new Date();
+
+    for (let i = 1; i < rows.length; i++) {
+      const reminder = parseReminderRow_(rows[i], i + 1);
+      if (!reminder.enabled || !reminder.tokens.length || !reminder.username) continue;
+
+      let tz = reminder.timezone;
+      let todayKey;
+      try {
+        todayKey = Utilities.formatDate(now, tz, "dd/MM/yyyy");
+      } catch (e) {
+        tz = "Asia/Kolkata";
+        todayKey = Utilities.formatDate(now, tz, "dd/MM/yyyy");
+      }
+      if (reminder.lastSentDate === todayKey) continue;
+
+      // "u" gives ISO day 1 (Mon) … 7 (Sun); the app stores 0 (Sun) … 6 (Sat).
+      const weekday = Number(Utilities.formatDate(now, tz, "u")) % 7;
+      const allowed = reminder.days.split(",").filter(function (d) { return d !== ""; }).map(Number);
+      if (allowed.indexOf(weekday) === -1) continue;
+
+      const nowParts = Utilities.formatDate(now, tz, "HH:mm").split(":").map(Number);
+      const dueParts = reminder.time.split(":").map(Number);
+      const minutesLate = nowParts[0] * 60 + nowParts[1] - (dueParts[0] * 60 + dueParts[1]);
+      if (minutesLate < 0 || minutesLate > REMINDER_SEND_WINDOW_MINUTES) continue;
+
+      const user = findUserByUsername_(reminder.username);
+      if (!user || user.status !== "APPROVED") continue;
+      if (user.featureControls.reminder === "off") continue;
+
+      try {
+        sendReminderToUser_(user, reminder, sheet);
+      } catch (err) {
+        Logger.log("Reminder for " + reminder.username + " failed: " + err.message);
+      }
+      // Mark as sent even on failure so a broken token doesn't retry every 5 minutes.
+      reminder.lastSentDate = todayKey;
+      writeReminder_(sheet, reminder);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Run once from the Apps Script editor to start the 5-minute reminder check. */
+function installReminderTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "sendDueReminders") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("sendDueReminders").timeBased().everyMinutes(5).create();
+  getRemindersSheet_();
+  return "Reminder trigger installed (every 5 minutes).";
+}
+
+// ==========================================
+// ADMIN: PER-MEMBER FEATURE CONTROLS
+// ==========================================
+function handleAdminSetFeatureControls_(data) {
+  const adminUser = findUserByToken_(data.token);
+  if (!adminUser || adminUser.role !== "ADMIN" || adminUser.status !== "APPROVED") {
+    return json_({ success: false, message: "Unauthorized. Admin privileges required." });
+  }
+  const target = findUserByUsername_(data.targetUsername);
+  if (!target) return json_({ success: false, message: "User not found." });
+
+  const previous = target.featureControls;
+  const controls = parseFeatureControls_(data.controls);
+  const sheet = getUsersSheet_();
+  ensureSheetCapacity_(sheet, USERS_HEADERS.length);
+  sheet.getRange(target.rowIndex, FEATURE_CONTROLS_COL).setValue(JSON.stringify(controls));
+
+  logPremiumAudit_({
+    userId: target.id,
+    username: target.username,
+    action: "FEATURE_CONTROLS",
+    prevStatus: JSON.stringify(previous),
+    newStatus: JSON.stringify(controls),
+    adminId: adminUser.id,
+    adminUsername: adminUser.username,
+    notes: "Admin changed member feature controls",
+    paymentStatus: "N/A",
+  });
+
+  return json_({ success: true, featureControls: controls });
+}

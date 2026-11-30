@@ -1,7 +1,7 @@
 import axios from "axios";
 
 export const DEFAULT_SHEETS_API_URL =
-  "https://script.google.com/macros/s/AKfycbxyZ3QPFJC6NLapAA5oCJyh5hEYEVlYyztXyRBB2_HBrCuH4_IfeaZHSp58nNBmDxP7/exec";
+  "https://script.google.com/macros/s/AKfycbzmXn7hC4FqtFOtLKWIxhuUZSVF8SgwVPcJfP4Ek7II4ltOUYrRDwwaS6CpfYrWGhSz/exec";
 
 export const SHEETS_API_URL =
   (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_SHEETS_API_URL) ||
@@ -146,6 +146,31 @@ export const setAuthUser = (user) => {
   } catch (err) {
     console.error("Failed to set auth user:", err);
   }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("feature_controls_updated"));
+  }
+};
+
+// Settings the admin has taken over for this member. "user" = member decides.
+export const DEFAULT_FEATURE_CONTROLS = { reminder: "user", balanceSummary: "user", animations: "user" };
+export const getFeatureControls = (user = getAuthUser()) => ({
+  ...DEFAULT_FEATURE_CONTROLS,
+  ...(user?.role === "ADMIN" ? {} : user?.featureControls || {}),
+});
+
+export const adminSetFeatureControls = async (targetUsername, controls) => {
+  const token = getAuthToken();
+  if (!token) throw new Error("Authentication token required");
+  const res = await sendSheetPost({
+    action: "admin_set_feature_controls",
+    token,
+    targetUsername: String(targetUsername || "").trim().toLowerCase(),
+    controls,
+  });
+  if (!res.data || res.data.success === false) {
+    throw new Error(res.data?.message || "Could not save the member's controls.");
+  }
+  return res.data.featureControls;
 };
 
 export const isUserAuthenticated = () => {
@@ -183,6 +208,9 @@ export const clearAuthSession = () => {
     sessionStorage.clear();
   } catch (err) {
     console.error("Failed to clear auth session:", err);
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("feature_controls_updated"));
   }
 };
 
@@ -243,11 +271,18 @@ export const broadcastForceLogout = (username, reason = "MEMBERSHIP_UPDATE") => 
 
 export const logoutUser = async () => {
   const token = getAuthToken();
+  // This device stops getting the daily reminder once signed out.
+  let pushToken = "";
+  try {
+    pushToken = localStorage.getItem("ashflow_push_token") || "";
+  } catch {
+    pushToken = "";
+  }
   clearAuthSession();
 
   if (token) {
     try {
-      await sendSheetPost({ action: "logout", token }, 4000).catch(() => {});
+      await sendSheetPost({ action: "logout", token, ...(pushToken ? { pushToken } : {}) }, 4000).catch(() => {});
     } catch {
       // Non-blocking: local session is wiped regardless
     }
@@ -1415,6 +1450,7 @@ export const getUserSubscription = async () => {
       const isAct = subToUse.membershipStatus === "PREMIUM" && (!subToUse.expiresAt || new Date(subToUse.expiresAt).getTime() > Date.now());
       const updatedUser = {
         ...currUser,
+        ...(result.featureControls ? { featureControls: result.featureControls } : {}),
         subscription: subToUse,
         membershipStatus: subToUse.membershipStatus,
         premiumExpiresAt: subToUse.expiresAt,

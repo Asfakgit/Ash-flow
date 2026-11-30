@@ -1,0 +1,211 @@
+import { useState } from "react";
+import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Box,
+  Typography,
+  Button,
+  ToggleButtonGroup,
+  ToggleButton,
+  CircularProgress,
+} from "@mui/material";
+import { useTheme, alpha } from "@mui/material/styles";
+import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
+import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
+import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
+import AnimationIcon from "@mui/icons-material/Animation";
+import { adminSetFeatureControls, DEFAULT_FEATURE_CONTROLS } from "../Services/SheetService";
+
+const FEATURE_ROWS = [
+  {
+    key: "reminder",
+    label: "Daily reminder",
+    hint: "Off stops the notification and hides the setting.",
+    icon: <NotificationsActiveOutlinedIcon sx={{ fontSize: 18 }} />,
+    options: [
+      { value: "user", label: "Member decides" },
+      { value: "off", label: "Off" },
+    ],
+  },
+  {
+    key: "balanceSummary",
+    label: "Balance summary",
+    hint: "The total card above Person Balances.",
+    icon: <AccountBalanceWalletOutlinedIcon sx={{ fontSize: 18 }} />,
+    options: [
+      { value: "user", label: "Member decides" },
+      { value: "borrowed", label: "Borrowed" },
+      { value: "lent", label: "Lent" },
+      { value: "both", label: "Both" },
+      { value: "off", label: "Hide" },
+    ],
+  },
+  {
+    key: "animations",
+    label: "Animations",
+    hint: "Motion effects across the app.",
+    icon: <AnimationIcon sx={{ fontSize: 18 }} />,
+    options: [
+      { value: "user", label: "Member decides" },
+      { value: "on", label: "On" },
+      { value: "off", label: "Off" },
+    ],
+  },
+];
+
+export default function FeatureControlsDialog({ user, onClose, onSaved }) {
+  const theme = useTheme();
+  const dark = theme.palette.mode === "dark";
+  const [controls, setControls] = useState(() => ({
+    ...DEFAULT_FEATURE_CONTROLS,
+    ...(user?.featureControls || {}),
+  }));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await adminSetFeatureControls(user.username, controls);
+      onSaved(saved || controls);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={Boolean(user)}
+      onClose={saving ? undefined : onClose}
+      fullWidth
+      maxWidth="xs"
+      slotProps={{
+        paper: {
+          sx: {
+            borderRadius: 3,
+            border: `1px solid ${theme.palette.divider}`,
+            background: theme.palette.custom?.cardGradient || theme.palette.background.paper,
+          },
+        },
+      }}
+    >
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1.2, pb: 0.5 }}>
+        <TuneRoundedIcon sx={{ color: theme.palette.primary.main }} />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 800, fontSize: "1rem", lineHeight: 1.2 }}>Member controls</Typography>
+          <Typography sx={{ fontSize: "0.75rem", color: theme.palette.text.secondary }} noWrap>
+            {user?.fullName || user?.username} · @{user?.username}
+          </Typography>
+        </Box>
+      </DialogTitle>
+
+      <DialogContent sx={{ pt: "12px !important" }}>
+        <Typography sx={{ fontSize: "0.74rem", color: theme.palette.text.secondary, mb: 1.4 }}>
+          Anything not on “Member decides” is applied to their app within a few seconds and hidden from their
+          Settings.
+        </Typography>
+
+        {FEATURE_ROWS.map((row) => {
+          const value = controls[row.key] || "user";
+          const locked = value !== "user";
+          return (
+            <Box
+              key={row.key}
+              sx={{
+                mb: 1.2,
+                p: 1.3,
+                borderRadius: 2.5,
+                border: `1px solid ${locked ? alpha(theme.palette.warning.main, 0.45) : theme.palette.divider}`,
+                bgcolor: locked
+                  ? alpha(theme.palette.warning.main, dark ? 0.08 : 0.05)
+                  : dark
+                  ? "rgba(255,255,255,0.03)"
+                  : "rgba(0,0,0,0.02)",
+              }}
+            >
+              <Box display="flex" alignItems="center" gap={1} mb={1}>
+                <Box sx={{ color: locked ? theme.palette.warning.main : theme.palette.primary.main, display: "flex" }}>
+                  {row.icon}
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 700, fontSize: "0.86rem", lineHeight: 1.2 }}>{row.label}</Typography>
+                  <Typography sx={{ fontSize: "0.7rem", color: theme.palette.text.secondary }}>{row.hint}</Typography>
+                </Box>
+              </Box>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                value={value}
+                onChange={(e, next) => next && setControls((c) => ({ ...c, [row.key]: next }))}
+                aria-label={row.label}
+                sx={{
+                  flexWrap: "wrap",
+                  gap: 0.5,
+                  "& .MuiToggleButtonGroup-grouped": {
+                    flex: "1 1 auto",
+                    border: `1px solid ${theme.palette.divider} !important`,
+                    borderRadius: "8px !important",
+                    m: 0,
+                    py: 0.45,
+                    px: 1,
+                    fontSize: "0.72rem",
+                    fontWeight: 700,
+                    textTransform: "none",
+                    whiteSpace: "nowrap",
+                    color: theme.palette.text.secondary,
+                    "&.Mui-selected, &.Mui-selected:hover": {
+                      color: "#fff",
+                      bgcolor: value === "user" ? theme.palette.primary.main : theme.palette.warning.dark,
+                      borderColor: "transparent !important",
+                    },
+                  },
+                }}
+              >
+                {row.options.map((opt) => (
+                  <ToggleButton key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+            </Box>
+          );
+        })}
+
+        {error && (
+          <Typography role="alert" sx={{ fontSize: "0.76rem", color: theme.palette.error.main, mt: 0.5 }}>
+            {error}
+          </Typography>
+        )}
+      </DialogContent>
+
+      <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+        <Button
+          size="small"
+          onClick={() => setControls({ ...DEFAULT_FEATURE_CONTROLS })}
+          disabled={saving}
+          sx={{ textTransform: "none", fontWeight: 700, mr: "auto", color: theme.palette.text.secondary }}
+        >
+          Reset all
+        </Button>
+        <Button size="small" onClick={onClose} disabled={saving} sx={{ textTransform: "none", fontWeight: 700 }}>
+          Cancel
+        </Button>
+        <Button
+          size="small"
+          variant="contained"
+          onClick={handleSave}
+          disabled={saving}
+          startIcon={saving ? <CircularProgress size={14} color="inherit" /> : null}
+          sx={{ textTransform: "none", fontWeight: 800, borderRadius: "8px", px: 2 }}
+        >
+          Save
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

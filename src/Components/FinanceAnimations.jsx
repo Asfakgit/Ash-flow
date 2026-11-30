@@ -347,9 +347,16 @@ function useOffscreen(ref) {
   return offscreen;
 }
 
+// With Animations turned off in Settings, purely decorative scenes are not rendered at all.
+function useAnimationsOn() {
+  return useContext(ThemeContext).animationsOn;
+}
+
 /* Login / Register: slow aurora glow only (no coins, no sparkles)       */
 export function AmbientBackdrop() {
   const theme = useTheme();
+  const animationsOn = useAnimationsOn();
+  if (!animationsOn) return null;
   const p = theme.palette.primary.main;
   const isDark = theme.palette.mode === 'dark';
   return (
@@ -464,8 +471,16 @@ export function DashboardHero({ children }) {
   const theme = useTheme();
   const ref = useRef(null);
   const offscreen = useOffscreen(ref);
+  const animationsOn = useAnimationsOn();
   const p = theme.palette.primary.main;
   const shadow = theme.palette.mode === 'dark' ? alpha(p, 0.22) : 'rgba(0,0,0,0.12)';
+  if (!animationsOn) {
+    return (
+      <Box ref={ref} sx={{ mb: { xs: 3, md: 5 }, textAlign: 'center' }}>
+        {children}
+      </Box>
+    );
+  }
   return (
     <Box
       ref={ref}
@@ -542,6 +557,7 @@ export function DashboardHero({ children }) {
 /*         'exchange' (partial payment)  'settled'                      */
 export function TransferFlow({ mode = 'out', tone, personName = '' }) {
   const theme = useTheme();
+  const animationsOn = useAnimationsOn();
   const c = tone || theme.palette.primary.main;
   const isDark = theme.palette.mode === 'dark';
   const name = String(personName || '').trim();
@@ -574,6 +590,7 @@ export function TransferFlow({ mode = 'out', tone, personName = '' }) {
         ]
       : [0, 0.6, 1.2].map((delay) => ({ cls: mode === 'in' ? 'rev' : '', delay }));
 
+  if (!animationsOn) return null;
   return (
     <div className="af af-tf" aria-hidden="true">
       {node(<AccountBalanceWalletRoundedIcon sx={{ fontSize: 18 }} />, 'You', mode === 'in')}
@@ -613,6 +630,7 @@ export function TransferFlow({ mode = 'out', tone, personName = '' }) {
 /*   variant: 'loading' | 'search' | 'balanced' | 'empty'              */
 export function EmptyState({ variant = 'empty', children }) {
   const theme = useTheme();
+  const animationsOn = useAnimationsOn();
   const p = theme.palette.primary.main;
   const muted = theme.palette.text.secondary;
   const faint = alpha(theme.palette.text.primary, theme.palette.mode === 'dark' ? 0.06 : 0.04);
@@ -677,9 +695,11 @@ export function EmptyState({ variant = 'empty', children }) {
 
   return (
     <div className="af af-empty" role={variant === 'loading' ? 'status' : undefined}>
-      <span className="af-empty-art" aria-hidden="true">
-        {art}
-      </span>
+      {animationsOn && (
+        <span className="af-empty-art" aria-hidden="true">
+          {art}
+        </span>
+      )}
       {children}
     </div>
   );
@@ -772,6 +792,8 @@ export function ReceiptPrintIcon({ sx }) {
 
 /* Coins rising out of (direction "up") or dropping into ("down") a card. */
 export function CardCoins({ direction = 'up', active = true }) {
+  const animationsOn = useAnimationsOn();
+  if (!animationsOn) return null;
   const coins = [
     { left: 10, size: 10, delay: 0 },
     { left: 38, size: 14, delay: 0.9 },
@@ -805,6 +827,7 @@ const RS_END = [322, 24];
 
 export function ReportsScene({ lentShare = 0, borrowedShare = 0 }) {
   const theme = useTheme();
+  const animationsOn = useAnimationsOn();
   const isDark = theme.palette.mode === 'dark';
   const faint = alpha(theme.palette.text.primary, isDark ? 0.08 : 0.07);
   const lent = Math.max(0, Math.min(100, Number(lentShare) || 0));
@@ -813,6 +836,7 @@ export function ReportsScene({ lentShare = 0, borrowedShare = 0 }) {
   const ring = { cx, cy, r, fill: 'none', pathLength: 100, transform: `rotate(-90 ${cx} ${cy})` };
   const line = `M${RS_TOPS.map(([x, y]) => `${x} ${y}`).join('L')}L${RS_END[0]} ${RS_END[1]}`;
 
+  if (!animationsOn) return null;
   return (
     <div className="af af-rs" aria-hidden="true">
       <svg viewBox="0 0 340 122" focusable="false">
