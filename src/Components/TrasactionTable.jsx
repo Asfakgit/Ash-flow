@@ -47,7 +47,6 @@ function Transactions({
   const desktopScrollRef = useRef(null);
   const mobileScrollRef = useRef(null);
 
-  // Automatically reset scroll position when filtering
   useEffect(() => {
     if (desktopScrollRef.current) {
       desktopScrollRef.current.scrollTop = 0;
@@ -179,7 +178,6 @@ function Transactions({
         />
       </Box>
 
-      {/* 1. DESKTOP / TABLET VIEW (Standard Table) */}
       <Box sx={{ display: { xs: "none", md: "block" } }}>
         <Paper
           elevation={0}
@@ -462,7 +460,6 @@ function Transactions({
         </Paper>
       </Box>
 
-      {/* 2. MOBILE VIEW (Native List Cards - Zero Horizontal Scrolling) */}
       <Box
         ref={mobileScrollRef}
         sx={{
@@ -539,7 +536,6 @@ function Transactions({
                     },
                   }}
                 >
-                  {/* Top row: Person Name & Amount */}
                   <Box
                     display="flex"
                     justifyContent="space-between"
@@ -576,7 +572,6 @@ function Transactions({
                     sx={{ borderColor: "rgba(148, 163, 184, 0.08)", my: 0.25 }}
                   />
 
-                  {/* Middle row: Type chip, Method chip, Date & Actions */}
                   <Box
                     display="flex"
                     justifyContent="space-between"
@@ -658,7 +653,6 @@ function Transactions({
                       </Typography>
                     </Box>
 
-                    {/* Mobile Action Buttons: History & Edit */}
                     <Box display="flex" alignItems="center" gap={0.4}>
                       <IconButton
                         size="small"
@@ -677,7 +671,6 @@ function Transactions({
                     </Box>
                   </Box>
 
-                  {/* Bottom row: Notes if available */}
                   {(() => {
                     const cleanNote = cleanNotesDisplay(notesVal);
                     if (!cleanNote) return null;
@@ -735,7 +728,6 @@ function Transactions({
         )}
       </Box>
 
-      {/* Transaction Audit History Modal */}
       <TransactionAuditModal
         open={Boolean(selectedTxForAudit)}
         onClose={() => setSelectedTxForAudit(null)}
@@ -743,7 +735,6 @@ function Transactions({
         onEdit={(tx) => setSelectedTxForEdit(tx)}
       />
 
-      {/* Edit Transaction Modal with Reason & Audit History Confirmation */}
       <EditTransactionModal
         open={Boolean(selectedTxForEdit)}
         onClose={() => setSelectedTxForEdit(null)}

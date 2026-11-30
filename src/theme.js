@@ -1,6 +1,5 @@
 import { createTheme } from "@mui/material/styles";
 
-// iOS Apple Standard Bold & Stylish Typography Stack
 const typography = {
   fontFamily:
     '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Outfit", sans-serif',

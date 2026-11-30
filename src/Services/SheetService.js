@@ -103,9 +103,7 @@ export const sendSheetGet = async (url, timeoutMs = 15000) => {
 };
 
 
-// =======================
 // AUTH & SESSION MANAGEMENT
-// =======================
 const AUTH_TOKEN_KEY = "money_app_auth_token";
 const AUTH_USER_KEY = "money_app_auth_user";
 
@@ -159,7 +157,6 @@ export const isUserAuthenticated = () => {
 
 export const clearAuthSession = () => {
   try {
-    // 1. Clear all user session / cache keys from localStorage
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
@@ -183,7 +180,6 @@ export const clearAuthSession = () => {
     localStorage.removeItem("isAuthenticated");
     localStorage.removeItem("app_avatar_img");
 
-    // 2. Completely wipe sessionStorage
     sessionStorage.clear();
   } catch (err) {
     console.error("Failed to clear auth session:", err);
@@ -194,7 +190,6 @@ export const broadcastForceLogout = (username, reason = "MEMBERSHIP_UPDATE") => 
   if (!username) return;
   const cleanTarget = String(username).toLowerCase().trim();
 
-  // 1. BroadcastChannel across all active tabs
   try {
     if (typeof BroadcastChannel !== "undefined") {
       const channel = new BroadcastChannel("ashflow_auth_channel");
@@ -210,7 +205,6 @@ export const broadcastForceLogout = (username, reason = "MEMBERSHIP_UPDATE") => 
     console.warn("BroadcastChannel error:", err);
   }
 
-  // 2. Storage event across tabs
   try {
     localStorage.setItem(
       "ashflow_force_logout",
@@ -224,7 +218,6 @@ export const broadcastForceLogout = (username, reason = "MEMBERSHIP_UPDATE") => 
     console.warn("Storage sync error:", err);
   }
 
-  // 3. Dispatch locally in this window
   try {
     window.dispatchEvent(
       new CustomEvent("auth_force_logout", {
@@ -276,9 +269,7 @@ const postRequest = (payload) => {
     });
 };
 
-// =======================
 // DATA HELPERS (Array & Object Support)
-// =======================
 export const getRowVal = (row, idx, prop, defaultVal = "") => {
   if (!row) return defaultVal;
   let val =
@@ -320,7 +311,6 @@ export const getDataRows = (transactions = []) => {
       const col5 = String(row[5] || "").toLowerCase().trim();
       const col6 = String(row[6] || "").toLowerCase().trim();
 
-      // Check for any header cells
       if (
         col0 === "id" ||
         col0 === "person" ||
@@ -363,9 +353,7 @@ export const getDataRows = (transactions = []) => {
   });
 };
 
-// =======================
 // USER-SCOPED OFFLINE STORAGE & SYNC ENGINE
-// =======================
 const getCacheKey = () => {
   const user = getAuthUser();
   const id = user?.username ? String(user.username).toLowerCase() : "default";
@@ -479,7 +467,6 @@ export const recordAudit = async ({
     ).trim(),
   };
 
-  // 1. Atomic Local Storage update
   const existingAudits = getLocalAuditRecords(null, currentUserId);
   const exists = existingAudits.some((a) => a.auditId === finalAuditId);
   if (!exists) {
@@ -487,7 +474,6 @@ export const recordAudit = async ({
     saveLocalAuditRecords(updated, currentUserId);
   }
 
-  // 2. Offline-first Sync to Google Sheets
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     addToAuditOfflineQueue(auditEntry, currentUserId);
     return { success: true, offline: true, audit: auditEntry };
@@ -532,7 +518,6 @@ export const getAuditHistoryForTransaction = async (transactionId) => {
         const allLocal = getLocalAuditRecords(null, currentUserId);
         const map = new Map();
 
-        // Put all local
         allLocal.forEach((a) => map.set(a.auditId, a));
         // Merge remote (preventing duplicates and normalizing actions)
         remoteAudits.forEach((ra) => {
@@ -632,7 +617,6 @@ export const syncOfflineQueue = async () => {
   isSyncing = true;
   console.log(`Online detected: Syncing ${queue.length} transactions and ${auditQueue.length} audit logs to Google Sheets...`);
 
-  // 1. Process Transaction Offline Queue
   const remainingQueue = [];
   for (const item of queue) {
     try {
@@ -650,7 +634,6 @@ export const syncOfflineQueue = async () => {
   }
   saveOfflineQueue(remainingQueue);
 
-  // 2. Process Audit Offline Queue
   const remainingAuditQueue = [];
   for (const auditItem of auditQueue) {
     try {
@@ -676,9 +659,7 @@ if (typeof window !== "undefined") {
   });
 }
 
-// =======================
 // AUTHENTICATION API CALLS
-// =======================
 export const loginUser = async (username, password) => {
   const trimmedUser = String(username || "").trim().toLowerCase();
   const rawPassword = String(password || "");
@@ -820,9 +801,7 @@ export const registerUser = async ({ username, password, fullName }) => {
   }
 };
 
-// =======================
 // ADMIN USER MANAGEMENT CALLS
-// =======================
 export const adminGetUsers = async () => {
   const token = getAuthToken();
   if (!token) throw new Error("Authentication token required");
@@ -942,9 +921,7 @@ export const adminDeleteUser = async (targetUsername) => {
   }
 };
 
-// =======================
 // PASSWORD RESET & SHEET PRIVACY APIS
-// =======================
 export const requestPasswordReset = async (username, newPassword) => {
   const cleanUsername = String(username || "").trim().toLowerCase();
   try {
@@ -1015,14 +992,12 @@ export const updateAdminViewPermission = async (allowAdminView) => {
   const curr = getAuthUser();
   const allowBool = Boolean(allowAdminView);
 
-  // 1. Instantly update local session state
   if (curr) {
     curr.allowAdminView = allowBool;
     setAuthUser(curr);
     window.dispatchEvent(new Event("auth_user_updated"));
   }
 
-  // 2. Sync to cloud backend
   try {
     const res = await sendSheetPost({
         action: "update_admin_view_permission",
@@ -1047,9 +1022,7 @@ export const updateAdminViewPermission = async (allowAdminView) => {
   }
 };
 
-// =======================
 // USER-ISOLATED AVATAR PROFILE HELPERS
-// =======================
 export const getUserAvatarKey = (user) => {
   const target = user || getAuthUser();
   const username = target?.username || (target?.id ? String(target.id) : null);
@@ -1093,7 +1066,6 @@ export const setUserAvatar = (avatarDataUrl, user) => {
     /* ignore legacy cleanup error */
   }
 
-  // Update cached auth user
   const curr = getAuthUser();
   if (curr && target && (curr.username === target.username || curr.id === target.id)) {
     curr.avatar = avatarDataUrl || "";
@@ -1145,9 +1117,7 @@ export const adminGetUserTransactions = async (targetUsername) => {
   }
 };
 
-// =======================
 // PREMIUM MEMBERSHIP & AUDIT ENGINE
-// =======================
 const PREMIUM_AUDITS_KEY = "money_app_premium_audits";
 const SUBSCRIPTIONS_KEY = "ashflow_user_subscriptions";
 
@@ -1197,7 +1167,6 @@ export const isUserPremium = (user) => {
   let status = String(sub.membershipStatus || u.membershipStatus || "").toUpperCase();
   let exp = sub.expiresAt || u.premiumExpiresAt;
 
-  // Check persisted subscriptions store
   if (status !== "PREMIUM" && u.username) {
     const localSubs = getLocalSubscriptions();
     const local = localSubs[String(u.username).toLowerCase().trim()];
@@ -1516,9 +1485,7 @@ export const adminSetupSheets = async () => {
   }
 };
 
-// =======================
 // GET ALL TRANSACTIONS (GOOGLE SHEETS + OFFLINE CACHE)
-// =======================
 export const getTransactions = async () => {
   if (typeof navigator !== "undefined" && navigator.onLine) {
     syncOfflineQueue().catch(() => {});
@@ -1559,9 +1526,7 @@ export const getTransactions = async () => {
   }
 };
 
-// =======================
 // ADD TRANSACTION (GOOGLE SHEETS + OFFLINE QUEUE)
-// =======================
 export const addTransaction = async (data) => {
   const rawType = String(data.type || "").trim();
   const normalizedType =
@@ -1590,7 +1555,6 @@ export const addTransaction = async (data) => {
   ];
   setCachedTransactions(updatedCache);
 
-  // Automatically record CREATE audit record
   recordAudit({
     transactionId: payload.id,
     action: "CREATE",
@@ -1617,9 +1581,7 @@ export const addTransaction = async (data) => {
   }
 };
 
-// =======================
 // UPDATE TRANSACTION (GOOGLE SHEETS + OFFLINE QUEUE)
-// =======================
 export const updateTransaction = async (data, auditMeta = {}) => {
   const payload = {
     id: data.id,
@@ -1691,7 +1653,6 @@ export const updateTransaction = async (data, auditMeta = {}) => {
   });
   setCachedTransactions(updatedCache);
 
-  // Automatically record UPDATE audit record
   recordAudit({
     transactionId: payload.id,
     action: "UPDATE",
@@ -1714,9 +1675,7 @@ export const updateTransaction = async (data, auditMeta = {}) => {
   }
 };
 
-// =======================
 // DELETE TRANSACTION (GOOGLE SHEETS + OFFLINE QUEUE)
-// =======================
 export const deleteTransaction = async (id, extra = {}) => {
   const currentCache = getDataRows(getCachedTransactions());
   const updatedCache = currentCache.filter((item) => {
@@ -1753,9 +1712,7 @@ export const deleteTransaction = async (id, extra = {}) => {
   }
 };
 
-// =======================
 // DATE HELPERS (DD/MM/YYYY formatting & Local Timezone Support)
-// =======================
 const _formatDMY = (d) => {
   if (!d || isNaN(d.getTime())) return "-";
   const year = d.getFullYear();
@@ -1891,9 +1848,7 @@ export const isValidDate = (dateStr) => {
   return false;
 };
 
-// =======================
 // NAME CAPITALIZATION HELPER
-// =======================
 export const capitalizeName = (name) => {
   if (!name) return "";
   return String(name)
@@ -1901,4 +1856,31 @@ export const capitalizeName = (name) => {
     .split(/\s+/)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(" ");
+};
+
+const getRowTime = (row) => {
+  const id = Number(getRowVal(row, 0, "id", 0)) || 0;
+  if (id > 1e12) return id;
+  const date = getRowVal(row, 4, "date", "");
+  if (!isValidDate(date)) return 0;
+  const [y, m, d] = formatDateForPicker(date).split("-").map(Number);
+  return new Date(y, m - 1, d).getTime();
+};
+
+// Most recently used people first. Same-day entries (rows without a timestamp id)
+// fall back to sheet order, where later rows are newer.
+export const rankPersonNames = (transactions = []) => {
+  const stats = new Map();
+  getDataRows(transactions).forEach((row, index) => {
+    const name = capitalizeName(getRowVal(row, 1, "person", ""));
+    if (!name) return;
+    const time = getRowTime(row);
+    const s = stats.get(name) || { last: 0, seq: -1 };
+    s.last = Math.max(s.last, time);
+    s.seq = Math.max(s.seq, index);
+    stats.set(name, s);
+  });
+  return Array.from(stats.entries())
+    .sort(([a, sa], [b, sb]) => sb.last - sa.last || sb.seq - sa.seq || a.localeCompare(b))
+    .map(([name]) => name);
 };

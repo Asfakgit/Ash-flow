@@ -24,9 +24,7 @@ import avatar from '../assets/login-avatar.png';
  * No coins anywhere in this scene. Tap / any key skips straight to the final state.
  */
 
-/* ------------------------------------------------------------------ */
 /* Timeline (seconds)                                                  */
-/* ------------------------------------------------------------------ */
 const T = 7.8;
 const WALK_END = 1.54; // walk-in ends (step count per variant, see VARIANTS)
 const CROUCH = WALK_END + 0.32; // box touches the ground
@@ -88,9 +86,7 @@ const SEAT_INSET = 16; // px between him and the card's right border when seated
 const SEAT_HEADROOM = 10; // px kept free above his head while seated on the card
 const WALK_LEAD = 106; // SVG units from his left edge to the front of the carried box
 
-/* ------------------------------------------------------------------ */
 /* Skeletons (SVG user units, viewBox 0 0 140 230, ground at y = 226)  */
-/* ------------------------------------------------------------------ */
 const GROUND = 226;
 const FEET = [70, GROUND];
 const NECK = [70, 52];
@@ -397,9 +393,6 @@ const frontLegPoints = (pose) =>
     return [applyRoot(k, pose.fRoot), applyRoot(f, pose.fRoot)];
   });
 
-/* ------------------------------------------------------------------ */
-/* CSS generation                                                      */
-/* ------------------------------------------------------------------ */
 const pct = (t) => `${r2((Math.min(t, T) / T) * 100)}%`;
 const keyframes = (name, stops) =>
   `@keyframes ${name}{${stops
@@ -784,9 +777,6 @@ ${keyframes('lc-tapR', taps(1))}
 
 const SCENE_CSS = buildCss();
 
-/* ------------------------------------------------------------------ */
-/* Artwork                                                             */
-/* ------------------------------------------------------------------ */
 const getColors = (theme) => {
   const { primary } = theme.palette;
   const isDark = theme.palette.mode === 'dark';
@@ -1158,9 +1148,6 @@ const MoneyBox = ({ c }) => (
   </svg>
 );
 
-/* ------------------------------------------------------------------ */
-/* Stage                                                               */
-/* ------------------------------------------------------------------ */
 const LoginScene = ({ children }) => {
   const theme = useTheme();
   const c = useMemo(() => getColors(theme), [theme]);

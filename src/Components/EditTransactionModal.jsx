@@ -28,7 +28,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import {
   updateTransaction,
   getRowVal,
-  getDataRows,
+  rankPersonNames,
   formatDateForPicker,
   capitalizeName,
   formatDateDisplay,
@@ -73,11 +73,9 @@ function EditTransactionModal({
   const [reasonError, setReasonError] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Confirmation step state
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [detectedDiffs, setDetectedDiffs] = useState([]);
 
-  // Lock background body scroll when modal is open
   useEffect(() => {
     if (open) {
       const origBodyOverflow = document.body.style.overflow;
@@ -88,16 +86,8 @@ function EditTransactionModal({
     }
   }, [open]);
 
-  // Extract unique contacts for autocomplete and quick lookup (sorted alphabetically)
-  const existingPersonNames = useMemo(() => {
-    const rows = getDataRows(transactions);
-    const names = rows
-      .map((row) => capitalizeName(getRowVal(row, 1, "person", "")))
-      .filter(Boolean);
-    return Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
-  }, [transactions]);
+  const existingPersonNames = useMemo(() => rankPersonNames(transactions), [transactions]);
 
-  // Prioritize names starting with the typed letter(s)
   const filterPersonOptions = (options, { inputValue }) => {
     if (!inputValue || !inputValue.trim()) return options;
     const query = inputValue.trim().toLowerCase();
@@ -114,7 +104,6 @@ function EditTransactionModal({
     return [...startsWith, ...contains];
   };
 
-  // Original Values capture before editing
   const originalValues = useMemo(() => {
     if (!transaction) return null;
     const rawType = String(getRowVal(transaction, 3, "type", "Lent")).trim();
@@ -166,7 +155,6 @@ function EditTransactionModal({
     }
   }, [originalValues, open]);
 
-  // Compute field diffs between original and modified values
   const computeDiffs = () => {
     if (!originalValues) return [];
     const diffs = [];
@@ -282,13 +270,11 @@ function EditTransactionModal({
     };
 
     try {
-      // Atomic Update: Saves updated transaction and audit record with reason & previous values
       await updateTransaction(payload, {
         previousValues: originalValues,
         reason: reason.trim(),
       });
 
-      // Optimistic Update
       if (setTransactions) {
         setTransactions((prev) =>
           prev.map((row) => {
@@ -651,8 +637,6 @@ function EditTransactionModal({
               variant="outlined"
             />
 
-            {/* MANDATORY REASON FOR CHANGE (AUDIT REQUIREMENT) */}
-          
               <TextField
                 label="Reason for Modification *"
                 fullWidth
@@ -729,7 +713,6 @@ function EditTransactionModal({
         </DialogActions>
       </Dialog>
 
-      {/* CONFIRMATION DIALOG (AUDIT CONFIRMATION REQUIREMENT) */}
       <Dialog
         open={confirmOpen}
         onClose={() => (loading ? null : setConfirmOpen(false))}

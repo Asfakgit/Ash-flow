@@ -158,17 +158,14 @@ export default function AdminUserModal({
 }) {
   const theme = useTheme();
 
-  // General users state
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
-  // Users filter & search
   const [searchQuery, setSearchQuery] = useState('');
   const [tabFilter, setTabFilter] = useState('ALL'); // 'ALL' | 'PENDING' | 'APPROVED' | 'PREMIUM' | 'STANDARD' | 'INACTIVE'
 
-  // Confirmation dialog state for basic user actions
   const [confirmDialog, setConfirmDialog] = useState({
     open: false,
     title: '',
@@ -176,18 +173,15 @@ export default function AdminUserModal({
     action: null,
   });
 
-  // Premium Subscription & Payment Dialog
   const [subscriptionError, setSubscriptionError] = useState('');
   const [subscriptionModal, setSubscriptionModal] = useState(INITIAL_SUBSCRIPTION_STATE);
 
-  // Premium Revoke Dialog
   const [revokeDialog, setRevokeDialog] = useState({
     open: false,
     user: null,
     notes: '',
   });
 
-  // Premium Audit Viewer
   const [auditModal, setAuditModal] = useState({
     open: false,
     user: null,
@@ -236,7 +230,6 @@ export default function AdminUserModal({
     }
   }, [open, inline]);
 
-  // Basic User counts
   const counts = useMemo(() => {
     const total = users.length;
     const pending = users.filter((u) => u.status === 'PENDING').length;
@@ -247,7 +240,6 @@ export default function AdminUserModal({
     return { total, pending, approved, inactive };
   }, [users]);
 
-  // Premium counts and revenue
   const premiumStats = useMemo(() => {
     const total = users.length;
     const now = Date.now();
@@ -284,7 +276,6 @@ export default function AdminUserModal({
     return { total, active, standard, expired, revoked, expiringSoon, totalRevenue };
   }, [users]);
 
-  // Filtered members list
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       if (tabFilter === 'PENDING' && u.status !== 'PENDING') return false;
@@ -312,9 +303,6 @@ export default function AdminUserModal({
     });
   }, [users, tabFilter, searchQuery]);
 
-  // ==========================================
-  // BASIC USER ACTIONS
-  // ==========================================
   const handleStatusChange = async (targetUsername, newStatus) => {
     setActionLoading(true);
     setFeedback({ type: '', message: '' });
@@ -419,9 +407,6 @@ export default function AdminUserModal({
     }
   };
 
-  // ==========================================
-  // PREMIUM SUBSCRIPTION ACTIONS
-  // ==========================================
   const openSubscriptionModal = (user = null, action = 'ACTIVATE') => {
     const today = toDateInputString(new Date());
     const defaultActivation = today;
@@ -588,7 +573,6 @@ export default function AdminUserModal({
             `Subscription payment of ₹${Number(subscriptionModal.amountPaid || 0).toLocaleString()} recorded for @${targetUser.username}!`,
         });
 
-        // Optimistically update local users state immediately
         const targetU = String(targetUser.username || '').toLowerCase();
         const newAct = res.subscription?.activatedAt || new Date(subscriptionModal.activationDate).toISOString();
         const newExp = res.subscription?.expiresAt || new Date(subscriptionModal.expiryDate + 'T23:59:59.999Z').toISOString();
@@ -664,7 +648,6 @@ export default function AdminUserModal({
           message: res.message || `Premium membership revoked for @${revokeDialog.user.username}.`,
         });
 
-        // Optimistically update local users state immediately
         const targetU = String(revokeDialog.user.username || '').toLowerCase();
         setUsers((prev) =>
           prev.map((item) => {
@@ -745,7 +728,6 @@ export default function AdminUserModal({
     }
   };
 
-  // Status chip renderer for user list
   const getStatusChip = (status) => {
     switch (status) {
       case 'APPROVED':
@@ -834,7 +816,6 @@ export default function AdminUserModal({
     }
   };
 
-  // Premium status chip renderer
   const getPremiumChip = (user) => {
     const status = String(user.membershipStatus || 'STANDARD').toUpperCase();
     const exp = user.premiumExpiresAt ? new Date(user.premiumExpiresAt).getTime() : null;
@@ -944,7 +925,6 @@ export default function AdminUserModal({
 
   const innerContent = (
     <>
-      {/* Header */}
       <Box
         sx={{
           px: { xs: 2.5, sm: 3.5 },
@@ -963,7 +943,6 @@ export default function AdminUserModal({
           justifyContent="space-between"
           gap={2}
         >
-          {/* Title & Branding */}
           <Box display="flex" alignItems="center" gap={1.8}>
             <Box
               sx={{
@@ -979,7 +958,6 @@ export default function AdminUserModal({
                 position: 'relative',
               }}
             >
-              {/* "Live console" pulse */}
               <Box aria-hidden="true" className="af-ping-ring" sx={{ color: '#10b981' }} />
               <AdminPanelSettingsIcon sx={{ fontSize: 26 }} />
             </Box>
@@ -1015,7 +993,6 @@ export default function AdminUserModal({
             </Box>
           </Box>
 
-          {/* Header Action Toolbar */}
           <Box display="flex" alignItems="center" gap={1.2} flexWrap="wrap">
             <Button
               size="small"
@@ -1133,9 +1110,7 @@ export default function AdminUserModal({
         </Box>
       </Box>
 
-      {/* Main Content Area */}
       <Box sx={{ p: { xs: 2.5, sm: 3.5 }, overflowY: inline ? 'visible' : 'auto' }}>
-        {/* Feedback Alert */}
         {feedback.message && (
           <Alert
             severity={feedback.type === 'error' ? 'error' : 'success'}
@@ -1146,14 +1121,12 @@ export default function AdminUserModal({
           </Alert>
         )}
 
-        {/* 1. Rush-Free Executive KPI Metric Cards */}
         <Box
           display="grid"
           gridTemplateColumns={{ xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' }}
           gap={2}
           mb={3}
         >
-          {/* Card 1: Total Users */}
           <Paper
             elevation={0}
             className="af-rise"
@@ -1182,7 +1155,6 @@ export default function AdminUserModal({
             </Typography>
           </Paper>
 
-          {/* Card 2: Pending Approval */}
           <Paper
             elevation={0}
             className="af-rise"
@@ -1232,7 +1204,6 @@ export default function AdminUserModal({
             </Typography>
           </Paper>
 
-          {/* Card 3: Active Premium */}
           <Paper
             elevation={0}
             className="af-rise"
@@ -1270,7 +1241,6 @@ export default function AdminUserModal({
             </Typography>
           </Paper>
 
-          {/* Card 4: Subscription Revenue */}
           <Paper
             elevation={0}
             className="af-rise"
@@ -1300,7 +1270,6 @@ export default function AdminUserModal({
           </Paper>
         </Box>
 
-        {/* 2. Unified Filter Tabs & Search Bar */}
         <Box
           display="flex"
           flexDirection={{ xs: 'column', md: 'row' }}
@@ -1391,7 +1360,6 @@ export default function AdminUserModal({
           />
         </Box>
 
-        {/* 3. Member Directory Cards (Standard, Rush-Free, Spacious) */}
         {loading ? (
           <Box textAlign="center" py={7} display="flex" justifyContent="center">
             <EmptyState variant="loading">
@@ -1471,7 +1439,6 @@ export default function AdminUserModal({
                     justifyContent="space-between"
                     gap={2.5}
                   >
-                    {/* Left: Avatar & Identity */}
                     <Box display="flex" alignItems="center" gap={2}>
                       <Avatar
                         src={u.avatar || u.photoURL || undefined}
@@ -1578,7 +1545,6 @@ export default function AdminUserModal({
                           )}
                         </Box>
 
-                        {/* Subscription & Payment summary row if active */}
                         {(u.isPremiumActive || u.premiumPlan || Number(u.premiumAmountPaid) > 0) && (
                           <Box display="flex" alignItems="center" gap={1.5} mt={0.6} flexWrap="wrap">
                             <Typography variant="caption" sx={{ color: '#F5D77F', fontWeight: 700 }}>
@@ -1604,7 +1570,6 @@ export default function AdminUserModal({
                       </Box>
                     </Box>
 
-                    {/* Right: Actions */}
                     <Box
                       display="flex"
                       alignItems="center"
@@ -1851,9 +1816,6 @@ export default function AdminUserModal({
         </Dialog>
       )}
 
-      {/* ========================================== */}
-      {/* 3. SUBSCRIPTION PAYMENT ENTRY MODAL        */}
-      {/* ========================================== */}
       <Dialog
         open={subscriptionModal.open}
         onClose={() => {
@@ -1963,7 +1925,6 @@ export default function AdminUserModal({
           </Box>
 
           <Stack spacing={2.5}>
-            {/* Quick Plan Selector */}
             <Box>
               <Typography variant="caption" color="text.secondary" fontWeight={800} sx={{ display: 'block', mb: 1 }}>
                 SELECT SUBSCRIPTION DURATION
@@ -2017,7 +1978,6 @@ export default function AdminUserModal({
               </Box>
             </Box>
 
-            {/* Financial Details Row: Amount Paid & Payment Method */}
             <Box display="grid" gridTemplateColumns={{ xs: '1fr', sm: '1fr 1fr' }} gap={2}>
               <TextField
                 type="number"
@@ -2054,7 +2014,6 @@ export default function AdminUserModal({
               </FormControl>
             </Box>
 
-            {/* Reference ID & Payment Status Row */}
             <Box display="grid" gridTemplateColumns={{ xs: '1fr', sm: '1fr 1fr' }} gap={2}>
               <TextField
                 label="Payment Reference / UTR / Txn ID"
@@ -2081,7 +2040,6 @@ export default function AdminUserModal({
               </FormControl>
             </Box>
 
-            {/* Activation & Expiry Dates Row */}
             <Box display="grid" gridTemplateColumns={{ xs: '1fr', sm: '1fr 1fr' }} gap={2}>
               <TextField
                 type="date"
@@ -2110,7 +2068,6 @@ export default function AdminUserModal({
               />
             </Box>
 
-            {/* Admin Billing Remarks / Notes */}
             <TextField
               label="Billing Remarks / Receipt Notes"
               placeholder="e.g. Paid via GPay. Verified with bank statement. Monthly VIP plan."
@@ -2162,9 +2119,6 @@ export default function AdminUserModal({
         </DialogContent>
       </Dialog>
 
-      {/* ========================================== */}
-      {/* 4. PREMIUM REVOKE DIALOG                   */}
-      {/* ========================================== */}
       <Dialog
         open={revokeDialog.open}
         onClose={() => !actionLoading && setRevokeDialog({ open: false, user: null, notes: '' })}
@@ -2226,9 +2180,6 @@ export default function AdminUserModal({
         </DialogContent>
       </Dialog>
 
-      {/* ========================================== */}
-      {/* 5. SUBSCRIPTION PAYMENT RECEIPTS & LEDGER  */}
-      {/* ========================================== */}
       <Dialog
         open={auditModal.open}
         onClose={() => setAuditModal({ open: false, user: null, audits: [], loading: false, search: '' })}
@@ -2299,7 +2250,6 @@ export default function AdminUserModal({
             </Box>
           ) : (
             <Box>
-              {/* Summary KPIs */}
               <Box display="flex" gap={2} mb={2.5} flexWrap="wrap">
                 <Paper
                   elevation={0}
@@ -2353,7 +2303,6 @@ export default function AdminUserModal({
                 </Paper>
               </Box>
 
-              {/* Transactions Table */}
               <Box sx={{ overflowX: 'auto' }}>
                 <Table size="small">
                   <TableHead>
@@ -2469,7 +2418,6 @@ export default function AdminUserModal({
         </DialogContent>
       </Dialog>
 
-      {/* Confirmation Sub-Dialog for Basic User Status Changes */}
       <Dialog
         open={confirmDialog.open}
         onClose={() =>

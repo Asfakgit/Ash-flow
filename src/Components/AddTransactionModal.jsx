@@ -24,8 +24,7 @@ import PostAddIcon from "@mui/icons-material/PostAdd";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import {
   addTransaction,
-  getDataRows,
-  getRowVal,
+  rankPersonNames,
   capitalizeName,
   formatDateDisplay,
   formatDateForPicker,
@@ -78,16 +77,8 @@ export default function AddTransactionModal({
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Extract unique contacts for autocomplete and quick lookup (sorted alphabetically)
-  const existingPersonNames = useMemo(() => {
-    const rows = getDataRows(transactions);
-    const names = rows
-      .map((row) => capitalizeName(getRowVal(row, 1, "person", "")))
-      .filter(Boolean);
-    return Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
-  }, [transactions]);
+  const existingPersonNames = useMemo(() => rankPersonNames(transactions), [transactions]);
 
-  // Prioritize names starting with the typed letter(s)
   const filterPersonOptions = (options, { inputValue }) => {
     if (!inputValue || !inputValue.trim()) return options;
     const query = inputValue.trim().toLowerCase();
@@ -104,7 +95,6 @@ export default function AddTransactionModal({
     return [...startsWith, ...contains];
   };
 
-  // Reset form when dialog opens
   useEffect(() => {
     if (open) {
       setPerson(initialPerson || "");
@@ -180,11 +170,9 @@ export default function AddTransactionModal({
       }
 
       if (setTransactions) {
-        // Optimistic UI update
         setTransactions((prev) => [data, ...prev]);
       }
 
-      // Sync to Google Sheets in background
       addTransaction(data).catch((err) => {
         console.error("Save to Sheets failed:", err);
         if (showNotification) {
@@ -242,7 +230,6 @@ export default function AddTransactionModal({
         },
       }}
     >
-      {/* Dialog Header */}
       <DialogTitle
         sx={{
           display: "flex",
@@ -310,7 +297,6 @@ export default function AddTransactionModal({
         </IconButton>
       </DialogTitle>
 
-      {/* Form Content */}
       <DialogContent
         sx={{
           px: { xs: 2.5, sm: 3 },
@@ -321,7 +307,6 @@ export default function AddTransactionModal({
           gap: { xs: 2, sm: 2.5 },
         }}
       >
-        {/* Live money-flow preview: follows the selected type and the typed name */}
         <Box sx={{ maxWidth: 380, width: "100%", mx: "auto", mt: { xs: 1.5, sm: 2 } }}>
           <TransferFlow
             mode={type === "Lent" ? "out" : type === "Borrowed" ? "in" : "exchange"}
@@ -330,7 +315,6 @@ export default function AddTransactionModal({
           />
         </Box>
 
-        {/* Person Name Autocomplete */}
         <Box>
           <Autocomplete
             freeSolo
@@ -397,7 +381,6 @@ export default function AddTransactionModal({
           />
         </Box>
 
-        {/* Amount, Type, Method, Date Flex Row */}
         <Box
           display="flex"
           gap={1.8}
@@ -528,7 +511,6 @@ export default function AddTransactionModal({
           />
         </Box>
 
-        {/* Notes / Description */}
         <TextField
           label="Notes / Description"
           fullWidth
@@ -543,7 +525,6 @@ export default function AddTransactionModal({
         />
       </DialogContent>
 
-      {/* Modal Actions */}
       <DialogActions
         sx={{
           px: { xs: 2.5, sm: 3 },

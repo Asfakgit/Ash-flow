@@ -42,13 +42,11 @@ const Login = ({ onLogin }) => {
   const theme = useTheme();
   const [tabIndex, setTabIndex] = useState(0); // 0 = Login, 1 = Register
 
-  // Form Fields
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  // UI States
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -70,7 +68,6 @@ const Login = ({ onLogin }) => {
     }
   }, []);
 
-  // Forgot Password Dialog States
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotUsername, setForgotUsername] = useState('');
   const [forgotNewPassword, setForgotNewPassword] = useState('');
@@ -257,7 +254,6 @@ const Login = ({ onLogin }) => {
         overflow: 'hidden',
       }}
     >
-      {/* Ambient motion behind the card: a slow glow only (no coins or sparkles on the login screen) */}
       <AmbientBackdrop />
 
       <LoginScene>
@@ -274,7 +270,6 @@ const Login = ({ onLogin }) => {
             overflow: 'hidden',
           }}
         >
-          {/* Header / Title */}
           <Box textAlign="center" mb={3}>
             <Box
               sx={{
@@ -323,7 +318,6 @@ const Login = ({ onLogin }) => {
             </Typography>
           </Box>
 
-          {/* Navigation Tabs (Login / Register) */}
           <Tabs
             value={tabIndex}
             onChange={handleTabChange}
@@ -380,7 +374,6 @@ const Login = ({ onLogin }) => {
             />
           </Tabs>
 
-          {/* Registration Success Confirmation Card */}
           {registrationSuccess ? (
             <Box textAlign="center" py={2} className="af-swap">
               <Box sx={{ display: 'flex', justifyContent: 'center', mb: 1.5 }}>
@@ -429,7 +422,6 @@ const Login = ({ onLogin }) => {
             </Box>
           ) : (
             <>
-              {/* Alert Messages */}
               {error && (
                 <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>
                   {error}
@@ -470,7 +462,6 @@ const Login = ({ onLogin }) => {
                 </Alert>
               )}
 
-              {/* Form: LOGIN */}
               {tabIndex === 0 ? (
                 <form key="signin" className="af-swap" onSubmit={handleLoginSubmit}>
                   <TextField
@@ -590,7 +581,6 @@ const Login = ({ onLogin }) => {
                   </Box>
                 </form>
               ) : (
-                /* Form: REGISTER */
                 <form key="register" className="af-swap" onSubmit={handleRegisterSubmit}>
                   <TextField
                     fullWidth
@@ -722,7 +712,6 @@ const Login = ({ onLogin }) => {
         </Paper>
       </LoginScene>
 
-      {/* Forgot Password Dialog */}
       <Dialog
         open={forgotOpen}
         onClose={() => setForgotOpen(false)}

@@ -59,7 +59,6 @@ const Transition = forwardRef(function Transition(props, ref) {
   );
 });
 
-// Lightweight image compressor
 const compressImage = (file, maxSize = 256, quality = 0.82) => {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith("image/")) {
@@ -127,7 +126,6 @@ export default function SettingsModal({
   const userObj = currentUser || getAuthUser();
   const isAdmin = userObj?.role === "ADMIN";
 
-  // User-isolated avatar state
   const [avatarImage, setAvatarImage] = useState(() => getUserAvatar(userObj));
 
   const [uploadLoading, setUploadLoading] = useState(false);
@@ -223,7 +221,6 @@ export default function SettingsModal({
         },
       }}
     >
-      {/* Header Bar */}
       <Box
         sx={{
           px: 2.5,
@@ -270,7 +267,6 @@ export default function SettingsModal({
         </Button>
       </Box>
 
-      {/* Content */}
       <DialogContent
         sx={{
           p: { xs: 2.2, sm: 2.8 },
@@ -287,7 +283,6 @@ export default function SettingsModal({
           },
         }}
       >
-        {/* Hidden File Input */}
         <input
           ref={fileInputRef}
           type="file"
@@ -296,7 +291,6 @@ export default function SettingsModal({
           onChange={handleImageUpload}
         />
 
-        {/* 1. SIMPLE & FREE PROFILE HEADER */}
         <Box
           sx={{
             position: "relative",
@@ -328,9 +322,7 @@ export default function SettingsModal({
             />
           )}
 
-          {/* Avatar with tap-to-change */}
           <Box sx={{ position: "relative" }}>
-            {/* Slowly orbiting accent ring around the profile photo */}
             <Box
               aria-hidden="true"
               className="af-ring"
@@ -396,7 +388,6 @@ export default function SettingsModal({
                 </Avatar>
               )}
 
-              {/* Tap hint overlay */}
               <Box
                 className="overlay"
                 sx={{
@@ -434,7 +425,6 @@ export default function SettingsModal({
             </Box>
           </Box>
 
-          {/* User Info & Simple Photo Actions */}
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Box
               display="flex"
@@ -527,7 +517,6 @@ export default function SettingsModal({
               )}
             </Box>
 
-            {/* Simple clean photo buttons */}
             <Box display="flex" alignItems="center" gap={1.2} mt={0.8}>
               <Typography
                 variant="caption"
@@ -595,7 +584,6 @@ export default function SettingsModal({
           </Box>
         )}
 
-        {/* 2. FREE & SIMPLE APPEARANCE PICKER */}
         <Box>
           <Typography
             variant="caption"
@@ -714,7 +702,6 @@ export default function SettingsModal({
           </Box>
         </Box>
 
-        {/* 3. SIMPLE PRIVACY & CLOUD SETTINGS */}
         <Box>
           <Typography
             variant="caption"
@@ -743,7 +730,6 @@ export default function SettingsModal({
               overflow: "hidden",
             }}
           >
-            {/* Cloud Sync Row */}
             <Box
               sx={{
                 px: 2,
@@ -817,7 +803,6 @@ export default function SettingsModal({
           </Box>
         </Box>
 
-        {/* 4. SIMPLE ABOUT & DEDICATION */}
         <Box
           sx={{
             p: 1.6,
@@ -853,7 +838,6 @@ export default function SettingsModal({
           </Typography>
         </Box>
 
-        {/* 5. SIMPLE SIGN OUT BUTTON */}
         {onLogout && (
           <Button
             fullWidth

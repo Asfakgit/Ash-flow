@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, forwardRef } from "react";
-import { useTheme } from "@mui/material/styles";
+import { useTheme, alpha } from "@mui/material/styles";
 import {
   Table,
   TableHead,
@@ -58,7 +58,6 @@ function PersonBalance({
   const [selectedTxForAudit, setSelectedTxForAudit] = useState(null);
   const [selectedTxForEdit, setSelectedTxForEdit] = useState(null);
 
-  // Compute full transaction history for selected person
   const personHistory = useMemo(() => {
     if (!selectedPerson) return [];
     const rows = getDataRows(transactions);
@@ -74,13 +73,13 @@ function PersonBalance({
       });
   }, [transactions, selectedPerson]);
 
-  // Compute precise stats for selected person
   const personStats = useMemo(() => {
     if (!personHistory.length) {
-      return { lent: 0, borrowed: 0, net: 0, count: 0 };
+      return { lent: 0, borrowed: 0, partial: 0, net: 0, count: 0 };
     }
     let totalLent = 0;
     let totalBorrowed = 0;
+    let totalPartial = 0;
     let net = 0;
 
     const chronological = [...personHistory].sort((a, b) => {
@@ -101,6 +100,7 @@ function PersonBalance({
         totalBorrowed += amt;
         net -= amt;
       } else if (type === "partial payment") {
+        totalPartial += amt;
         if (net > 0) {
           net = Math.max(0, net - amt);
         } else if (net < 0) {
@@ -122,15 +122,30 @@ function PersonBalance({
     return {
       lent: totalLent,
       borrowed: totalBorrowed,
+      partial: totalPartial,
       net,
       count: personHistory.length,
     };
   }, [personHistory]);
 
+  const personMainSide =
+    personStats.net > 0 || (personStats.net === 0 && personStats.lent >= personStats.borrowed)
+      ? "lent"
+      : "borrowed";
+  const netColor =
+    personStats.net > 0 ? "#10B981" : personStats.net < 0 ? "#EF4444" : theme.palette.text.secondary;
+  const summaryLabelSx = {
+    fontSize: "0.62rem",
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
+    color: theme.palette.text.secondary,
+    whiteSpace: "nowrap",
+  };
+
   // Type filter for person transaction history ('all' | 'lent' | 'borrowed' | 'partial')
   const [historyFilter, setHistoryFilter] = useState("all");
 
-  // Reset filter when person changes
   useEffect(() => {
     setHistoryFilter("all");
   }, [selectedPerson]);
@@ -195,7 +210,6 @@ function PersonBalance({
 
   const [balanceFilter, setBalanceFilter] = useState("active"); // 'active' | 'settled'
 
-  // Calculate both active balances and closed/settled accounts
   const { activeEntries, settledEntries } = useMemo(() => {
     const rows = getDataRows(transactions);
     const balanceMap = {};
@@ -261,9 +275,7 @@ function PersonBalance({
       }
     });
 
-    // Sort active by absolute balance descending
     active.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-    // Sort settled alphabetically
     settled.sort((a, b) => a[0].localeCompare(b[0]));
 
     return { activeEntries: active, settledEntries: settled };
@@ -272,8 +284,22 @@ function PersonBalance({
   const displayedEntries =
     balanceFilter === "active" ? activeEntries : settledEntries;
 
+  const balanceTotals = useMemo(() => {
+    let toGet = 0;
+    let toPay = 0;
+    activeEntries.forEach(([, bal]) => {
+      if (bal > 0) toGet += bal;
+      else toPay += -bal;
+    });
+    return [
+      { label: "To get back", value: toGet, color: "#10B981" },
+      { label: "You owe", value: toPay, color: "#EF4444" },
+    ];
+  }, [activeEntries]);
+
   const handleSettlePerson = (person, balance) => {
-    const confirmMsg = `Record a full payment to close the account for "${person}"? This will add a 'Settled' transaction for the exact remaining balance, closing their account and removing them from the active balances list.`;
+    const amountText = `₹${Math.abs(balance || 0).toLocaleString("en-IN")}`;
+    const confirmMsg = `This records the remaining ${amountText} as fully paid and moves ${person} to Settled. Their full history stays available.`;
 
     const executeSettle = async () => {
       try {
@@ -312,8 +338,8 @@ function PersonBalance({
         if (showNotification) {
           showNotification({
             type: "success",
-            title: "Payment Recorded & Account Closed!",
-            message: `Full payment recorded for "${person}". Account closed from active balances ✅`,
+            title: "Account settled",
+            message: `${person} is all settled up. You'll find them under Settled.`,
           });
         }
       } catch (err) {
@@ -324,9 +350,9 @@ function PersonBalance({
     if (showNotification) {
       showNotification({
         type: "confirm",
-        title: "Record Full Payment & Close Account?",
+        title: `Settle with ${person}?`,
         message: confirmMsg,
-        confirmText: "Record Payment",
+        confirmText: "Settle account",
         onConfirm: executeSettle,
       });
     } else {
@@ -365,12 +391,10 @@ function PersonBalance({
         relatedId: rowId,
       };
 
-      // Create new history entry in the transactions history
       if (setTransactions) {
         setTransactions((prev) => [newSettledTx, ...prev]);
       }
 
-      // Persist to Google Sheets in background
       addTransaction(newSettledTx).catch((err) => {
         console.error("Failed to add settled transaction to Sheets:", err);
         if (triggerRefresh) triggerRefresh();
@@ -489,7 +513,6 @@ function PersonBalance({
           </Box>
         </Box>
 
-        {/* "+ Add Transaction" Compact Button */}
         {onOpenAdd && (
           <Button
             variant="contained"
@@ -526,6 +549,54 @@ function PersonBalance({
             Add Transaction
           </Button>
         )}
+      </Box>
+
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: { xs: 0.8, sm: 1.2 },
+          mb: { xs: 1.2, sm: 1.6 },
+        }}
+      >
+        {balanceTotals.map((t) => (
+          <Box
+            key={t.label}
+            sx={{
+              px: { xs: 1.2, sm: 1.6 },
+              py: { xs: 0.8, sm: 1 },
+              borderRadius: 2,
+              border: `1px solid ${alpha(t.color, 0.25)}`,
+              bgcolor: alpha(t.color, theme.palette.mode === "dark" ? 0.08 : 0.06),
+              minWidth: 0,
+            }}
+          >
+            <Typography
+              sx={{
+                fontSize: { xs: "0.62rem", sm: "0.68rem" },
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+                color: theme.palette.text.secondary,
+              }}
+            >
+              {t.label}
+            </Typography>
+            <Typography
+              sx={{
+                fontWeight: 900,
+                fontSize: { xs: "1.15rem", sm: "1.45rem" },
+                lineHeight: 1.2,
+                color: t.color,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              ₹{t.value.toLocaleString("en-IN")}
+            </Typography>
+          </Box>
+        ))}
       </Box>
 
       <Box
@@ -693,65 +764,33 @@ function PersonBalance({
                           }}
                         />
                       ) : (
-                        <Tooltip title="Click to Settle Account">
-                          <Chip
-                            clickable
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSettlePerson(person, balance);
-                            }}
-                            onDelete={(e) => {
-                              e.stopPropagation();
-                              handleSettlePerson(person, balance);
-                            }}
-                            deleteIcon={
-                              <CheckCircleOutlineIcon
-                                sx={{
-                                  fontSize: { xs: "1.5rem !important", sm: "0.95rem !important" },
-                                  color: "inherit !important",
-                                  marginLeft: { xs: "6px !important", sm: "4px !important" },
-                                  marginRight: { xs: "-4px !important", sm: "-2px !important" },
-                                  opacity: 0.95,
-                                }}
-                              />
-                            }
-                            label={
+                        <Chip
+                          label={
+                            isPositive
+                              ? `You Lent ₹${balance.toLocaleString("en-IN")}`
+                              : `You Owe ₹${Math.abs(balance).toLocaleString("en-IN")}`
+                          }
+                          size="small"
+                          sx={{
+                            fontWeight: 700,
+                            borderRadius: "6px",
+                            px: 0.75,
+                            py: 1.5,
+                            cursor: "pointer",
+                            fontSize: { xs: "0.7rem", sm: "0.75rem" },
+                            backgroundColor: isPositive
+                              ? "rgba(16, 185, 129, 0.15)"
+                              : "rgba(244, 63, 94, 0.15)",
+                            color: isPositive
+                              ? theme.palette.primary.main
+                              : theme.palette.error.main,
+                            border: `1px solid ${
                               isPositive
-                                ? `You Lent ₹${balance.toLocaleString("en-IN")}`
-                                : `You Owe ₹${Math.abs(balance).toLocaleString("en-IN")}`
-                            }
-                            size="small"
-                            sx={{
-                              fontWeight: 700,
-                              borderRadius: "6px",
-                              px: 0.75,
-                              py: 1.5,
-                              cursor: "pointer",
-                              transition: "all 0.15s ease",
-                              "&:hover": {
-                                transform: "scale(1.04)",
-                                backgroundColor: isPositive
-                                  ? "rgba(16, 185, 129, 0.28)"
-                                  : "rgba(244, 63, 94, 0.28)",
-                              },
-                              "&:active": {
-                                transform: "scale(0.95)",
-                              },
-                              fontSize: { xs: "0.7rem", sm: "0.75rem" },
-                              backgroundColor: isPositive
-                                ? "rgba(16, 185, 129, 0.15)"
-                                : "rgba(244, 63, 94, 0.15)",
-                              color: isPositive
-                                ? theme.palette.primary.main
-                                : theme.palette.error.main,
-                              border: `1px solid ${
-                                isPositive
-                                  ? theme.palette.custom.successBoxBorder
-                                  : theme.palette.custom.errorBoxBorder
-                              }`,
-                            }}
-                          />
-                        </Tooltip>
+                                ? theme.palette.custom.successBoxBorder
+                                : theme.palette.custom.errorBoxBorder
+                            }`,
+                          }}
+                        />
                       )}
                     </TableCell>
                   </TableRow>
@@ -763,7 +802,6 @@ function PersonBalance({
       </Box>
     </Paper>
 
-    {/* Complete Person Transaction History Modal */}
     <Dialog
       open={Boolean(selectedPerson)}
       onClose={() => setSelectedPerson(null)}
@@ -793,7 +831,6 @@ function PersonBalance({
         },
       }}
     >
-      {/* Header */}
       <DialogTitle
         sx={{
           display: "flex",
@@ -856,7 +893,6 @@ function PersonBalance({
         </IconButton>
       </DialogTitle>
 
-      {/* Content */}
       <DialogContent
         sx={{
           px: { xs: 1.5, sm: 2.5 },
@@ -872,6 +908,126 @@ function PersonBalance({
           },
         }}
       >
+        <Box
+          sx={{
+            flexShrink: 0,
+            borderRadius: 2,
+            border: `1px solid ${theme.palette.divider}`,
+            overflow: "hidden",
+          }}
+        >
+          <Box sx={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr" }}>
+            <Box
+              sx={{
+                px: { xs: 1, sm: 1.3 },
+                py: { xs: 0.8, sm: 1 },
+                minWidth: 0,
+                bgcolor: alpha(netColor, theme.palette.mode === "dark" ? 0.1 : 0.07),
+              }}
+            >
+              <Typography sx={{ ...summaryLabelSx, color: netColor }}>
+                Total balance
+              </Typography>
+              <Typography
+                sx={{
+                  fontWeight: 900,
+                  fontSize: { xs: "1.15rem", sm: "1.35rem" },
+                  lineHeight: 1.2,
+                  color: netColor,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                ₹{Math.abs(personStats.net).toLocaleString("en-IN")}
+              </Typography>
+              <Typography sx={{ fontSize: "0.65rem", fontWeight: 600, color: netColor, opacity: 0.85, lineHeight: 1.2 }}>
+                {personStats.net > 0 ? "to get back" : personStats.net < 0 ? "you owe" : "all settled"}
+              </Typography>
+            </Box>
+
+            {[
+              {
+                label: personMainSide === "lent" ? "Total lent" : "Total borrowed",
+                value: personMainSide === "lent" ? personStats.lent : personStats.borrowed,
+                note:
+                  personMainSide === "lent" && personStats.borrowed > 0
+                    ? `₹${personStats.borrowed.toLocaleString("en-IN")} borrowed`
+                    : personMainSide === "borrowed" && personStats.lent > 0
+                    ? `₹${personStats.lent.toLocaleString("en-IN")} lent`
+                    : null,
+              },
+              { label: "Partial paid", value: personStats.partial, note: null },
+            ].map((col) => (
+              <Box
+                key={col.label}
+                sx={{
+                  px: { xs: 1, sm: 1.3 },
+                  py: { xs: 0.8, sm: 1 },
+                  minWidth: 0,
+                  borderLeft: `1px solid ${theme.palette.divider}`,
+                }}
+              >
+                <Typography sx={summaryLabelSx}>{col.label}</Typography>
+                <Typography
+                  sx={{
+                    mt: 0.3,
+                    fontWeight: 700,
+                    fontSize: { xs: "0.88rem", sm: "0.95rem" },
+                    lineHeight: 1.2,
+                    color: theme.palette.text.primary,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  ₹{col.value.toLocaleString("en-IN")}
+                </Typography>
+                {col.note && (
+                  <Typography sx={{ fontSize: "0.62rem", color: theme.palette.text.secondary, lineHeight: 1.2 }}>
+                    {col.note}
+                  </Typography>
+                )}
+              </Box>
+            ))}
+          </Box>
+
+          {personStats.net !== 0 && (
+            <Box
+              sx={{
+                px: { xs: 1, sm: 1.3 },
+                py: 0.25,
+                borderTop: `1px solid ${theme.palette.divider}`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 1,
+              }}
+            >
+              <Typography sx={{ fontSize: { xs: "0.72rem", sm: "0.78rem" }, color: theme.palette.text.secondary }}>
+                {personStats.net > 0 ? "All paid back?" : "Paid it all back?"}
+              </Typography>
+              <Button
+                variant="text"
+                size="small"
+                onClick={() => handleSettlePerson(selectedPerson, personStats.net)}
+                startIcon={<CheckCircleOutlineIcon sx={{ fontSize: "0.95rem !important" }} />}
+                sx={{
+                  px: 1,
+                  py: 0.25,
+                  minHeight: 0,
+                  borderRadius: "8px",
+                  fontWeight: 600,
+                  fontSize: { xs: "0.72rem", sm: "0.78rem" },
+                  textTransform: "none",
+                  color: theme.palette.text.primary,
+                  "&:hover": { bgcolor: alpha(theme.palette.text.primary, 0.06) },
+                }}
+              >
+                Settle account
+              </Button>
+            </Box>
+          )}
+        </Box>
+
         {/* Animated money flow: who gave money to whom (follows the net position) */}
         <Box sx={{ maxWidth: 380, width: "100%", mx: "auto", pt: { xs: 1.5, sm: 2 } }}>
           <TransferFlow
@@ -881,7 +1037,6 @@ function PersonBalance({
           />
         </Box>
 
-        {/* Quick Action Payment Buttons: Lent | Borrow | Partial */}
         <Box>
           <Typography
             variant="caption"
@@ -970,130 +1125,6 @@ function PersonBalance({
           </Box>
         </Box>
 
-        {/* Person Summary Stats Card */}
-        <Box
-          sx={{
-            p: { xs: 1.25, sm: 1.8 },
-            borderRadius: { xs: 2, sm: 2.5 },
-            background:
-              personStats.net > 0
-                ? "linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(16, 185, 129, 0.02))"
-                : personStats.net < 0
-                ? "linear-gradient(135deg, rgba(239, 68, 68, 0.1), rgba(239, 68, 68, 0.02))"
-                : "linear-gradient(135deg, rgba(148, 163, 184, 0.1), rgba(148, 163, 184, 0.02))",
-            border: `1px solid ${
-              personStats.net > 0
-                ? "rgba(16, 185, 129, 0.22)"
-                : personStats.net < 0
-                ? "rgba(239, 68, 68, 0.22)"
-                : "rgba(148, 163, 184, 0.18)"
-            }`,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 1,
-          }}
-        >
-          <Box>
-            <Box display="flex" alignItems="center" gap={1}>
-              <Typography
-                variant="caption"
-                sx={{
-                  color: theme.palette.text.secondary,
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.05em",
-                  fontSize: "0.65rem",
-                }}
-              >
-                Current Net Position
-              </Typography>
-              {personStats.net !== 0 && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => handleSettlePerson(selectedPerson, personStats.net)}
-                  sx={{
-                    py: 0.1,
-                    px: 0.8,
-                    height: 20,
-                    borderRadius: "5px",
-                    fontWeight: 700,
-                    fontSize: "0.62rem",
-                    textTransform: "none",
-                    color: "#94a3b8",
-                    borderColor: "rgba(148, 163, 184, 0.3)",
-                    bgcolor: "rgba(148, 163, 184, 0.08)",
-                    "&:hover": {
-                      bgcolor: "rgba(148, 163, 184, 0.2)",
-                      borderColor: "rgba(148, 163, 184, 0.5)",
-                      color: "#ffffff",
-                    },
-                  }}
-                >
-                  Full Payment to Close
-                </Button>
-              )}
-            </Box>
-            <Typography
-              variant="h6"
-              fontWeight="900"
-              sx={{
-                color:
-                  personStats.net > 0
-                    ? "#10B981"
-                    : personStats.net < 0
-                    ? "#EF4444"
-                    : theme.palette.text.secondary,
-                mt: 0.1,
-                fontSize: { xs: "1.15rem", sm: "1.35rem" },
-                lineHeight: 1.15,
-              }}
-            >
-              {personStats.net > 0
-                ? `You Lent ₹${personStats.net.toLocaleString("en-IN")}`
-                : personStats.net < 0
-                ? `You Owe ₹${Math.abs(personStats.net).toLocaleString("en-IN")}`
-                : "All Settled Up (₹0)"}
-            </Typography>
-          </Box>
-
-          <Box display="flex" gap={1.5}>
-            <Box textAlign="right">
-              <Typography
-                variant="caption"
-                sx={{ color: theme.palette.text.secondary, display: "block", fontSize: "0.68rem" }}
-              >
-                Total Lent
-              </Typography>
-              <Typography
-                variant="body2"
-                fontWeight="800"
-                sx={{ color: "#10B981", fontSize: { xs: "0.82rem", sm: "0.875rem" } }}
-              >
-                ₹{personStats.lent.toLocaleString("en-IN")}
-              </Typography>
-            </Box>
-            <Box textAlign="right">
-              <Typography
-                variant="caption"
-                sx={{ color: theme.palette.text.secondary, display: "block", fontSize: "0.68rem" }}
-              >
-                Total Borrowed
-              </Typography>
-              <Typography
-                variant="body2"
-                fontWeight="800"
-                sx={{ color: "#ef4444", fontSize: { xs: "0.82rem", sm: "0.875rem" } }}
-              >
-                ₹{personStats.borrowed.toLocaleString("en-IN")}
-              </Typography>
-            </Box>
-          </Box>
-        </Box>
-
-        {/* Transaction History Section Header & Filter Pills */}
         <Box
           display="flex"
           alignItems="center"
@@ -1113,7 +1144,6 @@ function PersonBalance({
             Transaction History
           </Typography>
 
-          {/* Filter Pills */}
           <Box display="flex" gap={0.6} flexWrap="wrap">
             <Chip
               label={`All (${filterCounts.all})`}
@@ -1244,7 +1274,6 @@ function PersonBalance({
           </Box>
         </Box>
 
-        {/* History List */}
         {filteredHistory.length === 0 ? (
           <Box py={4} textAlign="center">
             <EmptyState variant="search">
@@ -1465,7 +1494,6 @@ function PersonBalance({
       </DialogContent>
     </Dialog>
 
-    {/* Transaction Audit History Modal */}
     <TransactionAuditModal
       open={Boolean(selectedTxForAudit)}
       onClose={() => setSelectedTxForAudit(null)}
@@ -1473,7 +1501,6 @@ function PersonBalance({
       onEdit={(tx) => setSelectedTxForEdit(tx)}
     />
 
-    {/* Edit Transaction Modal with Reason & Audit History Confirmation */}
     <EditTransactionModal
       open={Boolean(selectedTxForEdit)}
       onClose={() => setSelectedTxForEdit(null)}

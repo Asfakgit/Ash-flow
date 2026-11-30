@@ -140,7 +140,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
     ? "#10b981"
     : "#ef4444";
 
-  // Lock background scroll
   useEffect(() => {
     if (open) {
       const origBodyOverflow = document.body.style.overflow;
@@ -151,7 +150,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
     }
   }, [open]);
 
-  // Load audit history
   useEffect(() => {
     let isMounted = true;
     if (open && txId) {
@@ -203,7 +201,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
         },
       }}
     >
-      {/* Header */}
       <DialogTitle
         sx={{
           display: "flex",
@@ -272,7 +269,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
         </IconButton>
       </DialogTitle>
 
-      {/* Content */}
       <DialogContent
         sx={{
           px: { xs: 1.8, sm: 3 },
@@ -281,7 +277,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
         }}
       >
         <Box display="flex" flexDirection="column" gap={2}>
-          {/* Current State Summary Banner */}
           <Paper
             elevation={0}
             sx={{
@@ -383,7 +378,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
             </Box>
           </Paper>
 
-          {/* Timeline Section */}
           <Box>
             <Typography
               variant="caption"
@@ -411,7 +405,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
                 </Typography>
               </Box>
             ) : audits.length === 0 ? (
-              /* No History Case */
               <Paper
                 elevation={0}
                 sx={{
@@ -448,7 +441,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
                 </Typography>
               </Paper>
             ) : (
-              /* Audit Timeline Entries */
               <Box
                 sx={{
                   position: "relative",
@@ -481,7 +473,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
                         mb: idx === audits.length - 1 ? 0 : 2,
                       }}
                     >
-                      {/* Timeline Icon Node */}
                       <Box
                         sx={{
                           position: "absolute",
@@ -505,7 +496,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
                         )}
                       </Box>
 
-                      {/* Audit Event Card */}
                       <Paper
                         elevation={0}
                         sx={{
@@ -519,7 +509,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
                           }`,
                         }}
                       >
-                        {/* Event Header */}
                         <Box
                           display="flex"
                           justifyContent="space-between"
@@ -567,7 +556,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
                           </Box>
                         </Box>
 
-                        {/* Reason Box */}
                         {audit.reason && (
                           <Box
                             sx={{
@@ -592,7 +580,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
                           </Box>
                         )}
 
-                        {/* Diffs Highlight for Updates */}
                         {isUpdate && diffs.length > 0 && (
                           <Box mt={1}>
                             <Typography
@@ -668,7 +655,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
                           </Box>
                         )}
 
-                        {/* Initial Created Values */}
                         {isCreate && audit.updatedValues && (
                           <Typography
                             variant="caption"
@@ -692,7 +678,6 @@ function TransactionAuditModal({ open, onClose, transaction, onEdit }) {
         </Box>
       </DialogContent>
 
-      {/* Footer Actions */}
       <DialogActions
         sx={{
           px: { xs: 2, sm: 3 },

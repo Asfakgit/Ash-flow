@@ -89,7 +89,6 @@ function AppInfoModal({ open, onClose, currentUser }) {
     }
   };
 
-  // Lock background body scroll when modal is open
   useEffect(() => {
     if (open) {
       const origBodyOverflow = document.body.style.overflow;
@@ -128,7 +127,6 @@ function AppInfoModal({ open, onClose, currentUser }) {
         },
       }}
     >
-      {/* Absolute Close Icon Top Right */}
       <IconButton
         onClick={onClose}
         size="small"
@@ -152,7 +150,6 @@ function AppInfoModal({ open, onClose, currentUser }) {
           overflow: "hidden",
         }}
       >
-        {/* Hidden File Input for Avatar */}
         <input
           type="file"
           accept="image/*"
@@ -161,7 +158,6 @@ function AppInfoModal({ open, onClose, currentUser }) {
           style={{ display: "none" }}
         />
 
-        {/* Editable Round Profile Avatar Area - Fully Visible */}
         <Box
           sx={{
             position: "relative",
@@ -226,7 +222,6 @@ function AppInfoModal({ open, onClose, currentUser }) {
                 </Typography>
               )}
 
-              {/* Hover Edit Overlay */}
               <Box
                 className="overlay-edit"
                 sx={{
@@ -245,7 +240,6 @@ function AppInfoModal({ open, onClose, currentUser }) {
             </Box>
           </Tooltip>
 
-          {/* Remove Image Icon (if image exists) */}
           {avatarImage && (
             <Tooltip title="Remove photo">
               <IconButton
@@ -281,7 +275,6 @@ function AppInfoModal({ open, onClose, currentUser }) {
           </Typography>
         )}
 
-        {/* Title */}
         <Typography
           variant="h5"
           fontWeight="800"
@@ -308,7 +301,6 @@ function AppInfoModal({ open, onClose, currentUser }) {
           Created August 5, 2026
         </Typography>
 
-        {/* Enhanced Personal Effort & Story Card */}
         <Paper
           elevation={0}
           sx={{

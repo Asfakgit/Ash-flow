@@ -90,7 +90,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
   const [timeRange, setTimeRange] = useState("6m"); // '3m', '6m', 'year', 'all'
   const [copiedToast, setCopiedToast] = useState(false);
 
-  // Admin Users & Subscription Report State
   const isAdmin = currentUser?.role === "ADMIN";
   const [adminReportTab, setAdminReportTab] = useState("OVERVIEW"); // 'OVERVIEW' | 'DIRECTORY' | 'LEDGER'
   const [usersList, setUsersList] = useState([]);
@@ -127,7 +126,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
     }
   }, [open, isAdmin, fetchAdminData]);
 
-  // Aggregate user statistics
   const userStats = useMemo(() => {
     const total = usersList.length;
     const pending = usersList.filter((u) => u.status === "PENDING").length;
@@ -216,7 +214,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
     };
   }, [usersList, auditList]);
 
-  // Filtered users for directory tab
   const filteredUsersList = useMemo(() => {
     let list = [...usersList];
 
@@ -249,7 +246,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
     return list;
   }, [usersList, userFilterTab, userSearchQuery]);
 
-  // Handle Copy / Share Executive User Digest
   const handleCopyUserReport = () => {
     try {
       soundEffects.playAdd();
@@ -298,7 +294,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
     }
   };
 
-  // Lock background body scroll when modal is open
   useEffect(() => {
     if (open) {
       const origBodyOverflow = document.body.style.overflow;
@@ -312,7 +307,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
     }
   }, [open]);
 
-  // Comprehensive Analytics Calculation
   const {
     chartData,
     maxVal,
@@ -349,7 +343,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
     let peakLent = { amount: 0, person: "None", date: "" };
     let peakBorrowed = { amount: 0, person: "None", date: "" };
 
-    // Determine cutoff date based on selected timeRange
     let cutoffDate = null;
     if (timeRange === "3m") {
       cutoffDate = new Date(now.getFullYear(), now.getMonth() - 2, 1);
@@ -410,7 +403,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
       }
     });
 
-    // Process rows for period-specific stats & peak milestones
     rows.forEach((row) => {
       const amount = parseFloat(getRowVal(row, 2, "amount", 0)) || 0;
       const type = String(getRowVal(row, 3, "type", "")).toLowerCase();
@@ -420,7 +412,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
       ).toLowerCase();
       const rawDate = getRowVal(row, 4, "date", "");
 
-      // Track peak loans across all records
       if (type === "lent" && amount > peakLent.amount) {
         peakLent = { amount, person: person || "Unknown", date: String(rawDate) };
       }
@@ -432,7 +423,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
         };
       }
 
-      // Parse row date
       let parsedDate = null;
       if (rawDate instanceof Date) {
         parsedDate = rawDate;
@@ -449,7 +439,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
         }
       }
 
-      // Check date filter
       if (
         cutoffDate &&
         parsedDate &&
@@ -473,7 +462,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
       else if (method === "bank") methods.Bank += amount;
       else methods.Cash += amount;
 
-      // Track person period totals
       if (person) {
         if (!personMap[person]) personMap[person] = { lent: 0, borrowed: 0 };
         if (type === "lent") personMap[person].lent += amount;
@@ -481,7 +469,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
       }
     });
 
-    // Build dynamic monthly chart data
     const monthCount = timeRange === "3m" ? 3 : timeRange === "year" ? 12 : 6;
     const monthMap = {};
 
@@ -555,7 +542,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
 
     const avgTx = validTxCount > 0 ? Math.round(totalTxSum / validTxCount) : 0;
 
-    // Futuristic Intelligence Computations
     const recoveryRate =
       totalLent > 0
         ? Math.min(
@@ -597,7 +583,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
       recoveryColor = "#f59e0b";
     }
 
-    // Capital Ratio (Lent vs Borrowed)
     const totalActiveExposure = currentLent + currentBorrowed;
     const lentShare =
       totalActiveExposure > 0
@@ -638,7 +623,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
       healthColor = "#06b6d4";
     }
 
-    // Dynamic Futuristic AI Insight (Concise & Minimal)
     let aiInsight = "";
     if (currentBorrowed === 0 && currentLent > 0) {
       aiInsight = `Zero debt • ₹${currentLent.toLocaleString(
@@ -696,7 +680,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
     };
   }, [transactions, timeRange]);
 
-  // Handle Copy / Share Financial Digest
   const handleCopyDigest = () => {
     try {
       soundEffects.playAdd();
@@ -768,7 +751,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
         },
       }}
     >
-      {/* Header - Sleek, Compact on Mobile */}
       <DialogTitle
         sx={{
           display: "flex",
@@ -835,7 +817,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
           </Box>
         </Box>
 
-        {/* Action Controls: Refresh, One-Tap Digest Copy & Close */}
         <Box display="flex" alignItems="center" gap={0.8}>
           {isAdmin && (
             <Tooltip title="Refresh User & Payment Records" arrow>
@@ -920,7 +901,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               pb: 3,
             }}
           >
-            {/* Top Navigation Tabs */}
             <Paper
               elevation={0}
               sx={{
@@ -978,12 +958,9 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </Tabs>
             </Paper>
 
-            {/* TAB 1: OVERVIEW & INTELLIGENCE */}
             {adminReportTab === "OVERVIEW" && (
               <>
-                {/* KPI Cards Grid */}
                 <Grid container spacing={{ xs: 1, sm: 2 }}>
-                  {/* Card 1: Total Users */}
                   <Grid item xs={6} sm={3}>
                     <Paper
                       elevation={0}
@@ -1016,7 +993,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                     </Paper>
                   </Grid>
 
-                  {/* Card 2: Active Premium Members */}
                   <Grid item xs={6} sm={3}>
                     <Paper
                       elevation={0}
@@ -1058,7 +1034,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                     </Paper>
                   </Grid>
 
-                  {/* Card 3: Subscription Revenue */}
                   <Grid item xs={6} sm={3}>
                     <Paper
                       elevation={0}
@@ -1091,7 +1066,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                     </Paper>
                   </Grid>
 
-                  {/* Card 4: Google Sheets Tabs Provisioned */}
                   <Grid item xs={6} sm={3}>
                     <Paper
                       elevation={0}
@@ -1125,9 +1099,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                   </Grid>
                 </Grid>
 
-                {/* Visual Analytics Grid */}
                 <Grid container spacing={{ xs: 1.5, sm: 2 }}>
-                  {/* Subscriptions by Plan */}
                   <Grid item xs={12} md={6}>
                     <Paper
                       elevation={0}
@@ -1207,10 +1179,8 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                     </Paper>
                   </Grid>
 
-                  {/* Payment Methods Breakdown & Lifecycle Radar */}
                   <Grid item xs={12} md={6}>
                     <Box display="flex" flexDirection="column" gap={2} height="100%">
-                      {/* Payment Methods */}
                       <Paper
                         elevation={0}
                         sx={{
@@ -1318,7 +1288,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                         </Box>
                       </Paper>
 
-                      {/* Membership Lifecycle Horizon */}
                       <Paper
                         elevation={0}
                         sx={{
@@ -1433,10 +1402,8 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </>
             )}
 
-            {/* TAB 2: USER DIRECTORY & RELATED DETAILS */}
             {adminReportTab === "DIRECTORY" && (
               <Box display="flex" flexDirection="column" gap={2}>
-                {/* Search & Category Filter Toolbar */}
                 <Paper
                   elevation={0}
                   sx={{
@@ -1500,7 +1467,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                   />
                 </Paper>
 
-                {/* User Detail Cards */}
                 {adminLoading ? (
                   <Box textAlign="center" py={6}>
                     <CircularProgress size={36} />
@@ -1569,7 +1535,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                           }}
                         >
                           <Grid container spacing={2} alignItems="center">
-                            {/* User Identity */}
                             <Grid item xs={12} sm={4}>
                               <Box display="flex" alignItems="center" gap={1.8}>
                                 <Avatar
@@ -1636,7 +1601,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                               </Box>
                             </Grid>
 
-                            {/* Status & Plan */}
                             <Grid item xs={6} sm={3}>
                               <Box display="flex" flexDirection="column" gap={0.6}>
                                 <Box display="flex" alignItems="center" gap={0.8} flexWrap="wrap">
@@ -1717,7 +1681,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                               </Box>
                             </Grid>
 
-                            {/* Subscription Financials & Payment Method */}
                             <Grid item xs={6} sm={3}>
                               <Box display="flex" flexDirection="column" gap={0.4}>
                                 <Typography variant="body2" fontWeight="800">
@@ -1743,7 +1706,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                               </Box>
                             </Grid>
 
-                            {/* Sheet Tab & Validity Horizon */}
                             <Grid item xs={12} sm={2}>
                               <Box
                                 display="flex"
@@ -1791,7 +1753,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </Box>
             )}
 
-            {/* TAB 3: SUBSCRIPTION RECEIPTS LEDGER */}
             {adminReportTab === "LEDGER" && (
               <Box display="flex" flexDirection="column" gap={2}>
                 <Paper
@@ -1995,16 +1956,13 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
             pb: 3,
           }}
         >
-          {/* Animated data scene: your real lent/borrowed split as a donut + a growing chart */}
           {open && (
             <Box sx={{ px: { xs: 0.5, sm: 0 }, pt: { xs: 0.5, sm: 0 } }}>
               <ReportsScene lentShare={lentShare} borrowedShare={borrowedShare} />
             </Box>
           )}
 
-          {/* TOP HERO STATS: 2-COLUMN MINIMIZED CARDS ON MOBILE (NO NET AMOUNT) */}
           <Grid container spacing={{ xs: 1, sm: 2 }}>
-            {/* LENT HERO CARD */}
             <Grid item xs={6} sm={6}>
               <Paper
                 elevation={0}
@@ -2077,7 +2035,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                   />
                 </Box>
 
-                {/* Sized Bold Amount */}
                 <Typography
                   variant="h4"
                   fontWeight="900"
@@ -2094,7 +2051,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                 >
                   ₹<CountUp value={summary.currentLent} play={Boolean(open)} />
                 </Typography>
-                {/* Money going out: coins drift up and away */}
                 {summary.currentLent > 0 && (
                   <CardCoins direction="up" active={Boolean(open)} />
                 )}
@@ -2132,7 +2088,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </Paper>
             </Grid>
 
-            {/* BORROWED HERO CARD */}
             <Grid item xs={6} sm={6}>
               <Paper
                 elevation={0}
@@ -2213,7 +2168,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                   />
                 </Box>
 
-                {/* Sized Bold Amount */}
                 <Typography
                   variant="h4"
                   fontWeight="900"
@@ -2236,7 +2190,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                 >
                   ₹<CountUp value={summary.currentBorrowed} play={Boolean(open)} />
                 </Typography>
-                {/* Money coming in: coins drop into the card */}
                 {summary.currentBorrowed > 0 && (
                   <CardCoins direction="down" active={Boolean(open)} />
                 )}
@@ -2276,7 +2229,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
             </Grid>
           </Grid>
 
-          {/* NEW FEATURE: CAPITAL ALLOCATION & PORTFOLIO HEALTH BAR */}
           <Paper
             elevation={0}
             sx={{
@@ -2326,7 +2278,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </Box>
             </Box>
 
-            {/* Bi-color Segmented Allocation Gauge */}
             <Box
               sx={{
                 height: { xs: 5, sm: 7 },
@@ -2387,7 +2338,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
             </Box>
           </Paper>
 
-          {/* FUTURISTIC INTELLIGENCE & TELEMETRY MATRIX (MINIMIZED ON MOBILE) */}
           <Paper
             elevation={0}
             sx={{
@@ -2399,7 +2349,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               backdropFilter: "blur(14px)",
             }}
           >
-            {/* AI Live Intelligence Pulse Header */}
             <Box
               display="flex"
               alignItems="center"
@@ -2467,7 +2416,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               />
             </Box>
 
-            {/* Real-time Dynamic AI Stream Banner */}
             <Box
               sx={{
                 p: { xs: 0.8, sm: 1.4 },
@@ -2491,9 +2439,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </Typography>
             </Box>
 
-            {/* 3 Futuristic Metric Tiles - Side-by-side on Mobile (xs=4) */}
             <Grid container spacing={{ xs: 0.8, sm: 1.5 }}>
-              {/* Tile 1: Capital Recovery Velocity */}
               <Grid item xs={4} sm={4}>
                 <Box
                   sx={{
@@ -2570,7 +2516,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                 </Box>
               </Grid>
 
-              {/* Tile 2: Exposure Concentration */}
               <Grid item xs={4} sm={4}>
                 <Box
                   sx={{
@@ -2647,7 +2592,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                 </Box>
               </Grid>
 
-              {/* Tile 3: Capital Turnover & Ticket */}
               <Grid item xs={4} sm={4}>
                 <Box
                   sx={{
@@ -2712,7 +2656,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
             </Grid>
           </Paper>
 
-          {/* NEW FEATURE: ALL-TIME PEAK FINANCIAL MILESTONES */}
           <Box
             display="flex"
             gap={{ xs: 0.8, sm: 1.5 }}
@@ -2722,7 +2665,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               "&::-webkit-scrollbar": { display: "none" },
             }}
           >
-            {/* Peak Loan Disbursed */}
             <Paper
               elevation={0}
               sx={{
@@ -2772,7 +2714,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </Box>
             </Paper>
 
-            {/* Active Repayment Velocity */}
             <Paper
               elevation={0}
               sx={{
@@ -2823,7 +2764,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
             </Paper>
           </Box>
 
-          {/* MONTHLY CASH FLOW DIAGRAM (MINIMIZED DIAGRAM ON MOBILE) */}
           <Paper
             elevation={0}
             sx={{
@@ -2835,7 +2775,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               backdropFilter: "blur(14px)",
             }}
           >
-            {/* Header with Title and Integrated Time Range Switcher */}
             <Box
               display="flex"
               justifyContent="space-between"
@@ -2864,7 +2803,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                 </Typography>
               </Box>
 
-              {/* Time Range Toggle inside Chart Header */}
               <Box display="flex" alignItems="center" gap={0.8} flexWrap="wrap">
                 {hoveredData && (
                   <Chip
@@ -2918,7 +2856,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </Box>
             </Box>
 
-            {/* Minimized Chart Area on Mobile */}
             <Box
               sx={{
                 height: { xs: 80, sm: 150 },
@@ -2933,7 +2870,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                 borderBottom: "2px solid rgba(148, 163, 184, 0.2)",
               }}
             >
-              {/* Grid Lines */}
               <Box
                 sx={{
                   position: "absolute",
@@ -3027,7 +2963,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                           : "transparent",
                       }}
                     >
-                      {/* Bar Group */}
                       <Box
                         display="flex"
                         alignItems="flex-end"
@@ -3038,7 +2973,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                           justifyContent: "center",
                         }}
                       >
-                        {/* Lent Bar */}
                         <Box
                           className={open ? "af-grow-y" : undefined}
                           style={{ animationDelay: `${0.2 + i * 0.05}s` }}
@@ -3056,7 +2990,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                               "height 0.6s cubic-bezier(0.34, 1.56, 0.64, 1)",
                           }}
                         />
-                        {/* Borrowed Bar */}
                         <Box
                           className={open ? "af-grow-y" : undefined}
                           style={{ animationDelay: `${0.26 + i * 0.05}s` }}
@@ -3081,7 +3014,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               })}
             </Box>
 
-            {/* X-Axis Labels */}
             <Box
               display="flex"
               justifyContent="space-between"
@@ -3111,7 +3043,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               ))}
             </Box>
 
-            {/* Legend */}
             <Box
               display="flex"
               justifyContent="center"
@@ -3165,9 +3096,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
             </Box>
           </Paper>
 
-          {/* BOTTOM SECTION: PERSON DISTRIBUTION & PAYMENT METHODS */}
           <Grid container spacing={{ xs: 1.2, sm: 2 }}>
-            {/* Top Active Person Balances */}
             <Grid item xs={12} md={7}>
               <Paper
                 elevation={0}
@@ -3297,7 +3226,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
               </Paper>
             </Grid>
 
-            {/* Payment Methods Breakdown */}
             <Grid item xs={12} md={5}>
               <Paper
                 elevation={0}
@@ -3337,7 +3265,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                     Payment Methods Volume
                   </Typography>
 
-                  {/* Multi-segmented Progress Bar */}
                   <Box
                     display="flex"
                     sx={{
@@ -3534,7 +3461,6 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
         )}
       </DialogContent>
 
-      {/* Toast Notification on Copy Digest */}
       <Snackbar
         open={copiedToast}
         autoHideDuration={2400}

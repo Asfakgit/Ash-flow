@@ -181,7 +181,6 @@ function App() {
     });
   };
 
-  // Listen for user updates (e.g. avatar, subscription updates)
   useEffect(() => {
     const handleUserUpdate = () => {
       setCurrentUser(getAuthUser());
@@ -200,7 +199,6 @@ function App() {
 
     const myUsername = String(currentUser.username || "").toLowerCase().trim();
 
-    // 1. BroadcastChannel across all browser tabs
     let authChannel;
     try {
       if (typeof BroadcastChannel !== "undefined") {
@@ -218,7 +216,6 @@ function App() {
       console.warn("BroadcastChannel error:", e);
     }
 
-    // 2. Storage event for cross-tab sync
     const handleStorage = (e) => {
       if (e.key === "ashflow_force_logout" && e.newValue) {
         try {
@@ -234,7 +231,6 @@ function App() {
     };
     window.addEventListener("storage", handleStorage);
 
-    // 3. Local custom event
     const handleLocalForceLogout = (e) => {
       const target = String(e.detail?.username || "").toLowerCase().trim();
       if (target === myUsername || target === "all") {
@@ -243,7 +239,6 @@ function App() {
     };
     window.addEventListener("auth_force_logout", handleLocalForceLogout);
 
-    // 4. Session & membership heartbeat (every 8s and on tab focus)
     const checkSessionState = () => {
       if (!isUserAuthenticated()) {
         performImmediateSignout();
@@ -280,7 +275,6 @@ function App() {
     };
   }, [isAuthenticated, currentUser, performImmediateSignout]);
 
-  // Backend verification of subscription validity on session start & refresh
   useEffect(() => {
     if (isAuthenticated) {
       getUserSubscription()
@@ -294,7 +288,6 @@ function App() {
     }
   }, [isAuthenticated, refresh]);
 
-  // Poll or check pending users count when admin is logged in
   useEffect(() => {
     if (isAuthenticated && currentUser?.role === "ADMIN") {
       adminGetUsers()
@@ -324,7 +317,6 @@ function App() {
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("focus", checkDate);
     
-    // Also check periodically in the background
     const interval = setInterval(checkDate, 1000 * 60 * 60);
 
     return () => {
@@ -396,7 +388,6 @@ function App() {
             </Box>
           ) : (
             <>
-              {/* Animated hero: growth chart, coin stacks & piggy bank behind the title */}
               <DashboardHero>
                 <Typography
                   variant="h3"
@@ -426,7 +417,6 @@ function App() {
                 </Typography>
               </DashboardHero>
 
-              {/* Person Balances - Primary Focus with "+ Add Transaction" Button */}
               <Box mb={{ xs: 3, md: 4.5 }} className="af-rise" style={{ animationDelay: "0.12s" }}>
                 <PersonBalance
                   transactions={transactions}
@@ -470,7 +460,6 @@ function App() {
           )}
         </Container>
 
-        {/* Centralized Custom Notification Dialog */}
         <CustomDialog
           open={notification.open}
           onClose={closeNotification}
@@ -482,7 +471,6 @@ function App() {
           cancelText={notification.cancelText}
         />
 
-        {/* Add Transaction Modal */}
         <AddTransactionModal
           open={addModalOpen}
           onClose={() => setAddModalOpen(false)}
@@ -496,7 +484,6 @@ function App() {
         {/* Welcome intro (fades by itself; taps pass straight through) */}
         {showSplash && animationsOn && <WelcomeSplash onDone={hideSplash} />}
 
-        {/* Reports & Analytics Modal */}
         <ReportsModal
           open={reportsOpen}
           onClose={() => setReportsOpen(false)}

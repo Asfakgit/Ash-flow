@@ -29,7 +29,6 @@ function Navbar({
   const theme = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Sync profile avatar strictly isolated to current user profile
   const [profileAvatar, setProfileAvatar] = useState(() => getUserAvatar(currentUser));
 
   useEffect(() => {
@@ -80,7 +79,6 @@ function Navbar({
             justifyContent: "space-between",
           }}
         >
-          {/* Logo & App Name - Static Brand Header (Non-interactive) */}
           <Box
             display="flex"
             alignItems="center"
@@ -161,9 +159,7 @@ function Navbar({
             </Box>
           </Box>
 
-          {/* Right Nav Actions */}
           <Box display="flex" alignItems="center" gap={{ xs: 0.8, sm: 1.2 }}>
-            {/* User Chip Display - Static Badge (Non-clickable) */}
             {currentUser && (
               <Chip
                 size="small"
@@ -211,7 +207,6 @@ function Navbar({
               />
             )}
 
-            {/* Admin Management (Desktop Button) */}
             {isAdmin && (
               <Tooltip title="User Management & Approvals">
                 <Badge
@@ -252,7 +247,6 @@ function Navbar({
               </Tooltip>
             )}
 
-            {/* Admin Management (Mobile Icon Button) */}
             {isAdmin && (
               <Tooltip title="User Management">
                 <Badge
@@ -289,7 +283,6 @@ function Navbar({
               </Tooltip>
             )}
 
-            {/* Desktop Reports Button */}
             <Tooltip title="View Graphical Reports & Analytics">
               <Button
                 variant="outlined"
@@ -321,7 +314,6 @@ function Navbar({
               </Button>
             </Tooltip>
 
-            {/* Mobile Reports Icon Button */}
             <Tooltip title="Reports & Analytics">
               <IconButton
                 onClick={onOpenReports}
@@ -349,7 +341,6 @@ function Navbar({
               </IconButton>
             </Tooltip>
 
-            {/* iOS Settings & Profile Button */}
             <Tooltip title="Settings & Profile">
               <IconButton
                 onClick={() => setSettingsOpen(true)}

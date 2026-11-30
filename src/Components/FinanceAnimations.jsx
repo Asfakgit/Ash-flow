@@ -27,9 +27,7 @@ const GOLD_RIM = '#D99A1E';
 const GOLD_LINE = '#E8B030';
 const GOLD_INK = '#9C6B0A';
 
-/* ------------------------------------------------------------------ */
 /* Coin stacks (dashboard hero, left): generated per-coin timeline     */
-/* ------------------------------------------------------------------ */
 const STACKS = [2, 3, 4, 5]; // coins per stack, left → right
 const STACK_X = [20, 48, 76, 104];
 const STACK_COINS = STACKS.flatMap((n, s) => Array.from({ length: n }, (_, k) => ({ s, k })));
@@ -101,9 +99,6 @@ const RS_CSS = RS_BARS.map((_, i) => {
   );
 }).join('');
 
-/* ------------------------------------------------------------------ */
-/* Global keyframes + classes                                          */
-/* ------------------------------------------------------------------ */
 const MOTION_CSS = `
 @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @keyframes af-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
@@ -304,9 +299,6 @@ export function MotionStyles() {
   return <style>{animationsOn ? MOTION_CSS : MOTION_CSS + MOTION_OFF_CSS}</style>;
 }
 
-/* ------------------------------------------------------------------ */
-/* Shared artwork                                                       */
-/* ------------------------------------------------------------------ */
 function CoinSvg() {
   return (
     <svg viewBox="0 0 22 22" aria-hidden="true" focusable="false">
@@ -355,9 +347,7 @@ function useOffscreen(ref) {
   return offscreen;
 }
 
-/* ------------------------------------------------------------------ */
 /* Login / Register: slow aurora glow only (no coins, no sparkles)       */
-/* ------------------------------------------------------------------ */
 export function AmbientBackdrop() {
   const theme = useTheme();
   const p = theme.palette.primary.main;
@@ -388,9 +378,7 @@ export function AmbientBackdrop() {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Dashboard hero: growth chart behind the title, piggy bank + coins    */
-/* ------------------------------------------------------------------ */
 const LINE = [
   [0, 128], [90, 116], [170, 122], [255, 98], [335, 106], [425, 80], [515, 88],
   [600, 62], [690, 70], [775, 46], [860, 52], [960, 26], [1000, 20],
@@ -549,11 +537,9 @@ export function DashboardHero({ children }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Lending / borrowing: animated money flow between You and a person    */
 /*   mode: 'out' (you gave)  'in' (you received)                        */
 /*         'exchange' (partial payment)  'settled'                      */
-/* ------------------------------------------------------------------ */
 export function TransferFlow({ mode = 'out', tone, personName = '' }) {
   const theme = useTheme();
   const c = tone || theme.palette.primary.main;
@@ -623,10 +609,8 @@ export function TransferFlow({ mode = 'out', tone, personName = '' }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Empty / loading states                                              */
 /*   variant: 'loading' | 'search' | 'balanced' | 'empty'              */
-/* ------------------------------------------------------------------ */
 export function EmptyState({ variant = 'empty', children }) {
   const theme = useTheme();
   const p = theme.palette.primary.main;
@@ -701,9 +685,7 @@ export function EmptyState({ variant = 'empty', children }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Success: ring + tick draw themselves, small coins burst outwards     */
-/* ------------------------------------------------------------------ */
 export function SuccessBurst({ size = 84, color, coins = true }) {
   const theme = useTheme();
   const c = color || theme.palette.success.main;
@@ -756,9 +738,7 @@ export function SuccessBurst({ size = 84, color, coins = true }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Small live icons (sized by font-size, like MUI icons)               */
-/* ------------------------------------------------------------------ */
 export function GrowthBarsIcon({ sx }) {
   return (
     <Box component="span" sx={{ display: 'inline-flex', lineHeight: 0, ...sx }}>
@@ -816,10 +796,8 @@ export function CardCoins({ direction = 'up', active = true }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Reports: donut drawing the real lent/borrowed split, bars growing in */
 /* turn, a trend line racing to a new high; fades and replays.         */
-/* ------------------------------------------------------------------ */
 const RS_X = [146, 181, 216, 251, 286];
 const RS_BASE = 104;
 const RS_TOPS = RS_X.map((x, i) => [x + 9, RS_BASE - RS_BARS[i] - 7]);
@@ -888,11 +866,9 @@ export function ReportsScene({ lentShare = 0, borrowedShare = 0 }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Settings → Google Sheets Sync: data flows phone → cloud; streams    */
 /* while syncing, tick when synced, shake when it failed.              */
 /*   state: 'idle' | 'syncing' | 'done' | 'failed'                     */
-/* ------------------------------------------------------------------ */
 export function SyncCloud({ state = 'idle' }) {
   const blue = '#0A84FF';
   const red = '#FF453A';
@@ -925,11 +901,9 @@ export function SyncCloud({ state = 'idle' }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Welcome intro right after sign-in: logo pops in, a ring of coins    */
 /* spirals into it, the name settles, then it all fades (~1.7s).       */
 /* pointer-events: none, so taps go straight through to the app.       */
-/* ------------------------------------------------------------------ */
 export function WelcomeSplash({ onDone }) {
   const theme = useTheme();
   const p = theme.palette.primary.main;
@@ -993,10 +967,8 @@ export function WelcomeSplash({ onDone }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Count-up number. Writes straight to the DOM (no re-renders); always  */
 /* ends on the exact value, formatted like the rest of the app.         */
-/* ------------------------------------------------------------------ */
 const formatAmount = (n, exact) => (exact ? n : Math.round(n)).toLocaleString('en-IN');
 
 export function CountUp({ value, play = true, duration = 1000 }) {
