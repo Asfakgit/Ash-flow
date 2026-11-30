@@ -47,6 +47,9 @@ const FEATURE_CONTROL_OPTIONS = {
   animations: ["user", "on", "off"],
 };
 const FEATURE_CONTROLS_COL = 24;
+// New registrations start with every controlled feature switched off;
+// the admin turns them on per member from Admin → Controls.
+const NEW_MEMBER_FEATURE_CONTROLS = { reminder: "off", balanceSummary: "off", animations: "off" };
 
 function parseFeatureControls_(raw) {
   let obj = {};
@@ -707,6 +710,11 @@ function handleRegister_(data) {
     "",         // Col 17: premium_expires_at
     "",         // Col 18: premium_granted_by
     createdAt,  // Col 19: premium_updated_at
+    "",         // Col 20: premium_plan
+    "",         // Col 21: premium_amount_paid
+    "",         // Col 22: premium_payment_method
+    "",         // Col 23: premium_payment_ref
+    JSON.stringify(NEW_MEMBER_FEATURE_CONTROLS), // Col 24: feature_controls
   ]);
 
   return json_({
