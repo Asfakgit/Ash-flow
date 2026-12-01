@@ -60,6 +60,7 @@ const FEATURE_ROWS = [
     hint: "See a transaction's change history and edit it. Hidden until you allow it.",
     icon: <ManageHistoryIcon sx={{ fontSize: 18 }} />,
     defaultValue: "off",
+    onOff: true, // Allowed shows green, Hidden shows orange
     options: [
       { value: "off", label: "Hidden" },
       { value: "on", label: "Allowed" },
@@ -76,6 +77,22 @@ export function FeatureControlsFields({ controls, onChange, disabled = false }) 
     const defaultValue = row.defaultValue || "user";
     const value = controls[row.key] || defaultValue;
     const locked = value !== defaultValue;
+    // On/off switches: green when allowed, orange when hidden. Others: orange when the admin
+    // has taken over, plain when the member decides.
+    const tone = row.onOff
+      ? value === "on"
+        ? theme.palette.success.main
+        : theme.palette.warning.main
+      : locked
+      ? theme.palette.warning.main
+      : null;
+    const selectedBg = row.onOff
+      ? value === "on"
+        ? theme.palette.success.main
+        : theme.palette.warning.dark
+      : value === defaultValue
+      ? theme.palette.primary.main
+      : theme.palette.warning.dark;
     return (
       <Box
         key={row.key}
@@ -83,16 +100,16 @@ export function FeatureControlsFields({ controls, onChange, disabled = false }) 
           mb: 1.2,
           p: 1.3,
           borderRadius: 2.5,
-          border: `1px solid ${locked ? alpha(theme.palette.warning.main, 0.45) : theme.palette.divider}`,
-          bgcolor: locked
-            ? alpha(theme.palette.warning.main, dark ? 0.08 : 0.05)
+          border: `1px solid ${tone ? alpha(tone, 0.45) : theme.palette.divider}`,
+          bgcolor: tone
+            ? alpha(tone, dark ? 0.08 : 0.05)
             : dark
             ? "rgba(255,255,255,0.03)"
             : "rgba(0,0,0,0.02)",
         }}
       >
         <Box display="flex" alignItems="center" gap={1} mb={1}>
-          <Box sx={{ color: locked ? theme.palette.warning.main : theme.palette.primary.main, display: "flex" }}>
+          <Box sx={{ color: tone || theme.palette.primary.main, display: "flex" }}>
             {row.icon}
           </Box>
           <Box sx={{ minWidth: 0 }}>
@@ -124,7 +141,7 @@ export function FeatureControlsFields({ controls, onChange, disabled = false }) 
               color: theme.palette.text.secondary,
               "&.Mui-selected, &.Mui-selected:hover": {
                 color: "#fff",
-                bgcolor: value === defaultValue ? theme.palette.primary.main : theme.palette.warning.dark,
+                bgcolor: selectedBg,
                 borderColor: "transparent !important",
               },
             },
