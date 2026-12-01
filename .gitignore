@@ -24,3 +24,6 @@ release
 *.njsproj
 *.sln
 *.sw?
+
+# Firebase service-account keys: never commit (paste the JSON into Apps Script → Script Properties)
+*-firebase-adminsdk-*.json
