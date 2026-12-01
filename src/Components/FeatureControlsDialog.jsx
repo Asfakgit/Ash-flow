@@ -60,7 +60,6 @@ const FEATURE_ROWS = [
     hint: "See a transaction's change history and edit it. Hidden until you allow it.",
     icon: <ManageHistoryIcon sx={{ fontSize: 18 }} />,
     defaultValue: "off",
-    onOff: true, // Allowed shows green, Hidden shows orange
     options: [
       { value: "off", label: "Hidden" },
       { value: "on", label: "Allowed" },
@@ -76,23 +75,16 @@ export function FeatureControlsFields({ controls, onChange, disabled = false }) 
   return FEATURE_ROWS.map((row) => {
     const defaultValue = row.defaultValue || "user";
     const value = controls[row.key] || defaultValue;
-    const locked = value !== defaultValue;
-    // On/off switches: green when allowed, orange when hidden. Others: orange when the admin
-    // has taken over, plain when the member decides.
-    const tone = row.onOff
-      ? value === "on"
-        ? theme.palette.success.main
-        : theme.palette.warning.main
-      : locked
-      ? theme.palette.warning.main
-      : null;
-    const selectedBg = row.onOff
-      ? value === "on"
-        ? theme.palette.success.main
-        : theme.palette.warning.dark
-      : value === defaultValue
-      ? theme.palette.primary.main
-      : theme.palette.warning.dark;
+    // Same colours for every control: orange when the feature is off/hidden,
+    // green when it is on or set to a value, plain when the member decides.
+    const tone =
+      value === "off" ? theme.palette.warning.main : value === "user" ? null : theme.palette.success.main;
+    const selectedBg =
+      value === "off"
+        ? theme.palette.warning.dark
+        : value === "user"
+        ? theme.palette.primary.main
+        : theme.palette.success.main;
     return (
       <Box
         key={row.key}
