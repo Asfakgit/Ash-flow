@@ -40,7 +40,9 @@ const reasonText = (result) => {
     return "Notifications are blocked. Allow them for Ash Flow in your phone or browser settings.";
   }
   if (result.reason === "unsupported") return "This browser can't receive push notifications.";
-  if (result.reason === "unavailable") return "Notifications aren't available on this device.";
+  if (result.reason === "unavailable") {
+    return result.message || "Notifications aren't available on this device.";
+  }
   return result.message || "Couldn't set up notifications on this device.";
 };
 

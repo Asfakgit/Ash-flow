@@ -72,6 +72,24 @@ export const getDeliveryMode = () => {
   return typeof window !== "undefined" && "Notification" in window ? "local" : "none";
 };
 
+/** Why a browser has no notifications, in words the user can act on. */
+export const getUnavailableHint = () => {
+  if (typeof window === "undefined") return "";
+  const platform = getReminderPlatform();
+  if (platform !== "web") return "";
+  // Browsers only offer notifications on https:// or localhost, not http://<ip>.
+  if (!window.isSecureContext) {
+    return "Notifications need a secure link. Open Ash Flow with https:// (or on localhost), not http://.";
+  }
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const standalone = window.navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches;
+  if (isIOS && !standalone) {
+    return "On iPhone, open Ash Flow in Safari, tap Share → Add to Home Screen, then open it from the Home Screen and turn this on.";
+  }
+  return "";
+};
+
 const safeGet = (key) => {
   try {
     return localStorage.getItem(key);
@@ -254,7 +272,7 @@ export const registerThisDevice = async ({ prompt = false } = {}) => {
   const mode = getDeliveryMode();
   const platform = getReminderPlatform();
 
-  if (mode === "none") return { ok: false, mode, reason: "unavailable" };
+  if (mode === "none") return { ok: false, mode, reason: "unavailable", message: getUnavailableHint() };
 
   if (mode === "local") {
     if (platform === "desktop") return { ok: true, mode };
