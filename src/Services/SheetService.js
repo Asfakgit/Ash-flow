@@ -161,10 +161,12 @@ export const DEFAULT_FEATURE_CONTROLS = {
 };
 const ON_OFF_CONTROLS = ["historyAndEdit"];
 
-// How many features differ from the default (taken over or granted by the admin).
+// How many features are switched off for this member.
 export const countControlled = (controls) =>
+  // Features switched off for the member (shown orange in Controls). A missing value counts
+  // as its default, so a feature that is hidden by default is counted until it is allowed.
   Object.keys(DEFAULT_FEATURE_CONTROLS).filter(
-    (k) => controls?.[k] && controls[k] !== DEFAULT_FEATURE_CONTROLS[k]
+    (k) => (controls?.[k] || DEFAULT_FEATURE_CONTROLS[k]) === "off"
   ).length;
 
 export const getFeatureControls = (user = getAuthUser()) => {

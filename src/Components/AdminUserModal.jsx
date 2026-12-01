@@ -365,7 +365,7 @@ export default function AdminUserModal({
               await adminSetFeatureControls(targetUsername, controls);
               const n = countControlled(controls);
               if (n > 0) {
-                feedbackState.message += ` ${n} feature control${n === 1 ? '' : 's'} applied.`;
+                feedbackState.message += ` ${n} feature${n === 1 ? '' : 's'} switched off.`;
               }
             } catch (ctrlErr) {
               feedbackState = {
@@ -2028,7 +2028,7 @@ export default function AdminUserModal({
                                       : 'transparent',
                                   }}
                                 >
-                                  {controlled ? `Controls · ${controlled}` : 'Controls'}
+                                  {controlled ? `Controls · ${controlled} off` : 'Controls'}
                                 </Button>
                               </Tooltip>
                             );
@@ -2233,7 +2233,7 @@ export default function AdminUserModal({
                 }}
               >
                 <ListItemIcon><TuneRoundedIcon fontSize="small" /></ListItemIcon>
-                <ListItemText>{controlled ? `Member controls (${controlled})` : 'Member controls'}</ListItemText>
+                <ListItemText>{controlled ? `Member controls (${controlled} off)` : 'Member controls'}</ListItemText>
               </MenuItem>,
               mu.isPremiumActive && (
                 <MenuItem
