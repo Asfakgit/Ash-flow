@@ -36,6 +36,7 @@ import { ThemeContext } from "../ThemeContext";
 import { SyncCloud } from "./FinanceAnimations";
 import AdminContact from "./AdminContact";
 import ReminderSettings from "./ReminderSettings";
+import MemberFeatures from "./MemberFeatures";
 import {
   getAuthUser,
   syncOfflineQueue,
@@ -592,6 +593,11 @@ export default function SettingsModal({
               message={`Hi, I'd like Ash Flow Premium for my account @${userObj?.username || ""}.`}
             />
           </Box>
+        )}
+
+        {/* What the member has, and a WhatsApp link to the admin for anything locked */}
+        {!isAdmin && (
+          <MemberFeatures featureControls={featureControls} username={userObj?.username} />
         )}
 
         <Box>

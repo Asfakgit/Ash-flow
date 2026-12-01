@@ -71,7 +71,9 @@ function PersonBalance({
   onOpenAdd,
 }) {
   const theme = useTheme();
-  const { balanceBanner, animationsOn } = useContext(ThemeContext);
+  const { balanceBanner, animationsOn, featureControls } = useContext(ThemeContext);
+  // Audit history & editing is hidden until the admin allows it (Admin → Controls).
+  const canOpenHistory = featureControls?.historyAndEdit === "on";
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [selectedTxForAudit, setSelectedTxForAudit] = useState(null);
   const [selectedTxForEdit, setSelectedTxForEdit] = useState(null);
@@ -469,7 +471,7 @@ function PersonBalance({
           cards.push({ key: "owe", color: OWE_RED, label: "You owe", summary: owedSummary, alert: true, sub: "Pay first" });
         }
         if ((balanceBanner === "lent" || balanceBanner === "both") && lentSummary.total > 0.005) {
-          cards.push({ key: "get", color: GET_GREEN, label: "To get back", summary: lentSummary, alert: false, sub: "Biggest" });
+          cards.push({ key: "get", color: GET_GREEN, label: "To get back", summary: lentSummary, alert: false, sub: null });
         }
         if (!cards.length) return null;
 
@@ -547,7 +549,7 @@ function PersonBalance({
                   >
                     ₹<CountUp value={summary.total} />
                   </Typography>
-                  {summary.largest && summary.count > 1 && (
+                  {sub && summary.largest && summary.count > 1 && (
                     <Typography
                       sx={{
                         fontSize: "0.62rem",
@@ -1363,12 +1365,12 @@ function PersonBalance({
                   key={getRowVal(row, 0, "id", idx)}
                   className="af-row"
                   style={{ animationDelay: `${120 + Math.min(idx, 10) * 40}ms` }}
-                  onClick={() => setSelectedTxForAudit(row)}
+                  onClick={() => canOpenHistory && setSelectedTxForAudit(row)}
                   sx={{
                     py: { xs: 0.85, sm: 1.1 },
                     px: { xs: 1.3, sm: 1.6 },
                     borderRadius: "8px",
-                    cursor: "pointer",
+                    cursor: canOpenHistory ? "pointer" : "default",
                     backgroundColor:
                       theme.palette.mode === "dark"
                         ? "rgba(255, 255, 255, 0.025)"
@@ -1544,7 +1546,7 @@ function PersonBalance({
       open={Boolean(selectedTxForAudit)}
       onClose={() => setSelectedTxForAudit(null)}
       transaction={selectedTxForAudit}
-      onEdit={(tx) => setSelectedTxForEdit(tx)}
+      onEdit={canOpenHistory ? (tx) => setSelectedTxForEdit(tx) : undefined}
     />
 
     <EditTransactionModal

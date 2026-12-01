@@ -41,15 +41,29 @@ const USERS_HEADERS = [
 ];
 
 // Per-member settings the admin can take over. "user" = the member decides.
+// historyAndEdit (audit history + editing transactions) is an admin-only switch: hidden until the admin turns it on.
 const FEATURE_CONTROL_OPTIONS = {
   reminder: ["user", "off"],
   balanceSummary: ["user", "borrowed", "lent", "both", "off"],
   animations: ["user", "on", "off"],
+  historyAndEdit: ["off", "on"],
+};
+// Value used when a member's stored controls have no (or an invalid) entry for a key.
+const FEATURE_CONTROL_DEFAULTS = {
+  reminder: "user",
+  balanceSummary: "user",
+  animations: "user",
+  historyAndEdit: "off",
 };
 const FEATURE_CONTROLS_COL = 24;
 // New registrations start with every controlled feature switched off;
 // the admin turns them on per member from Admin → Controls.
-const NEW_MEMBER_FEATURE_CONTROLS = { reminder: "off", balanceSummary: "off", animations: "off" };
+const NEW_MEMBER_FEATURE_CONTROLS = {
+  reminder: "off",
+  balanceSummary: "off",
+  animations: "off",
+  historyAndEdit: "off",
+};
 
 function parseFeatureControls_(raw) {
   let obj = {};
@@ -64,8 +78,9 @@ function parseFeatureControls_(raw) {
   }
   const clean = {};
   Object.keys(FEATURE_CONTROL_OPTIONS).forEach(function (key) {
-    const value = String(obj[key] || "user");
-    clean[key] = FEATURE_CONTROL_OPTIONS[key].indexOf(value) !== -1 ? value : "user";
+    const fallback = FEATURE_CONTROL_DEFAULTS[key] || "user";
+    const value = String(obj[key] || fallback);
+    clean[key] = FEATURE_CONTROL_OPTIONS[key].indexOf(value) !== -1 ? value : fallback;
   });
   return clean;
 }

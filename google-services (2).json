@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1026761808313",
+    "project_id": "ash-flow-29866",
+    "storage_bucket": "ash-flow-29866.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1026761808313:android:831857987155ee4684fe68",
+        "android_client_info": {
+          "package_name": "com.ashflow.money"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCw2Mr8vJ-4jQJX758WkfBdQAzY3sd7vYE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

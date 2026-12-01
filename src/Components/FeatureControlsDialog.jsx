@@ -16,6 +16,7 @@ import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import AnimationIcon from "@mui/icons-material/Animation";
+import ManageHistoryIcon from "@mui/icons-material/ManageHistory";
 import { adminSetFeatureControls, DEFAULT_FEATURE_CONTROLS } from "../Services/SheetService";
 
 const FEATURE_ROWS = [
@@ -53,11 +54,95 @@ const FEATURE_ROWS = [
       { value: "off", label: "Off" },
     ],
   },
+  {
+    key: "historyAndEdit",
+    label: "Audit history & editing",
+    hint: "See a transaction's change history and edit it. Hidden until you allow it.",
+    icon: <ManageHistoryIcon sx={{ fontSize: 18 }} />,
+    defaultValue: "off",
+    options: [
+      { value: "off", label: "Hidden" },
+      { value: "on", label: "Allowed" },
+    ],
+  },
 ];
+
+// The three feature rows, shared by this dialog and the approve-member dialog.
+export function FeatureControlsFields({ controls, onChange, disabled = false }) {
+  const theme = useTheme();
+  const dark = theme.palette.mode === "dark";
+
+  return FEATURE_ROWS.map((row) => {
+    const defaultValue = row.defaultValue || "user";
+    const value = controls[row.key] || defaultValue;
+    const locked = value !== defaultValue;
+    return (
+      <Box
+        key={row.key}
+        sx={{
+          mb: 1.2,
+          p: 1.3,
+          borderRadius: 2.5,
+          border: `1px solid ${locked ? alpha(theme.palette.warning.main, 0.45) : theme.palette.divider}`,
+          bgcolor: locked
+            ? alpha(theme.palette.warning.main, dark ? 0.08 : 0.05)
+            : dark
+            ? "rgba(255,255,255,0.03)"
+            : "rgba(0,0,0,0.02)",
+        }}
+      >
+        <Box display="flex" alignItems="center" gap={1} mb={1}>
+          <Box sx={{ color: locked ? theme.palette.warning.main : theme.palette.primary.main, display: "flex" }}>
+            {row.icon}
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontWeight: 700, fontSize: "0.86rem", lineHeight: 1.2 }}>{row.label}</Typography>
+            <Typography sx={{ fontSize: "0.7rem", color: theme.palette.text.secondary }}>{row.hint}</Typography>
+          </Box>
+        </Box>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={value}
+          disabled={disabled}
+          onChange={(e, next) => next && onChange({ ...controls, [row.key]: next })}
+          aria-label={row.label}
+          sx={{
+            flexWrap: "wrap",
+            gap: 0.5,
+            "& .MuiToggleButtonGroup-grouped": {
+              flex: "1 1 auto",
+              border: `1px solid ${theme.palette.divider} !important`,
+              borderRadius: "8px !important",
+              m: 0,
+              py: 0.45,
+              px: 1,
+              fontSize: "0.72rem",
+              fontWeight: 700,
+              textTransform: "none",
+              whiteSpace: "nowrap",
+              color: theme.palette.text.secondary,
+              "&.Mui-selected, &.Mui-selected:hover": {
+                color: "#fff",
+                bgcolor: value === defaultValue ? theme.palette.primary.main : theme.palette.warning.dark,
+                borderColor: "transparent !important",
+              },
+            },
+          }}
+        >
+          {row.options.map((opt) => (
+            <ToggleButton key={opt.value} value={opt.value}>
+              {opt.label}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      </Box>
+    );
+  });
+}
 
 export default function FeatureControlsDialog({ user, onClose, onSaved }) {
   const theme = useTheme();
-  const dark = theme.palette.mode === "dark";
   const [controls, setControls] = useState(() => ({
     ...DEFAULT_FEATURE_CONTROLS,
     ...(user?.featureControls || {}),
@@ -87,6 +172,9 @@ export default function FeatureControlsDialog({ user, onClose, onSaved }) {
       slotProps={{
         paper: {
           sx: {
+            m: { xs: 1.5, sm: 4 },
+            width: { xs: "calc(100% - 24px)", sm: "calc(100% - 64px)" },
+            maxHeight: { xs: "calc(100% - 24px)", sm: "calc(100% - 64px)" },
             borderRadius: 3,
             border: `1px solid ${theme.palette.divider}`,
             background: theme.palette.custom?.cardGradient || theme.palette.background.paper,
@@ -106,75 +194,11 @@ export default function FeatureControlsDialog({ user, onClose, onSaved }) {
 
       <DialogContent sx={{ pt: "12px !important" }}>
         <Typography sx={{ fontSize: "0.74rem", color: theme.palette.text.secondary, mb: 1.4 }}>
-          Anything not on “Member decides” is applied to their app within a few seconds and hidden from their
-          Settings.
+          Changes reach their app within a few seconds. Anything not on “Member decides” is hidden from their
+          Settings. Audit history & editing stays hidden until you allow it.
         </Typography>
 
-        {FEATURE_ROWS.map((row) => {
-          const value = controls[row.key] || "user";
-          const locked = value !== "user";
-          return (
-            <Box
-              key={row.key}
-              sx={{
-                mb: 1.2,
-                p: 1.3,
-                borderRadius: 2.5,
-                border: `1px solid ${locked ? alpha(theme.palette.warning.main, 0.45) : theme.palette.divider}`,
-                bgcolor: locked
-                  ? alpha(theme.palette.warning.main, dark ? 0.08 : 0.05)
-                  : dark
-                  ? "rgba(255,255,255,0.03)"
-                  : "rgba(0,0,0,0.02)",
-              }}
-            >
-              <Box display="flex" alignItems="center" gap={1} mb={1}>
-                <Box sx={{ color: locked ? theme.palette.warning.main : theme.palette.primary.main, display: "flex" }}>
-                  {row.icon}
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 700, fontSize: "0.86rem", lineHeight: 1.2 }}>{row.label}</Typography>
-                  <Typography sx={{ fontSize: "0.7rem", color: theme.palette.text.secondary }}>{row.hint}</Typography>
-                </Box>
-              </Box>
-              <ToggleButtonGroup
-                exclusive
-                size="small"
-                value={value}
-                onChange={(e, next) => next && setControls((c) => ({ ...c, [row.key]: next }))}
-                aria-label={row.label}
-                sx={{
-                  flexWrap: "wrap",
-                  gap: 0.5,
-                  "& .MuiToggleButtonGroup-grouped": {
-                    flex: "1 1 auto",
-                    border: `1px solid ${theme.palette.divider} !important`,
-                    borderRadius: "8px !important",
-                    m: 0,
-                    py: 0.45,
-                    px: 1,
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    textTransform: "none",
-                    whiteSpace: "nowrap",
-                    color: theme.palette.text.secondary,
-                    "&.Mui-selected, &.Mui-selected:hover": {
-                      color: "#fff",
-                      bgcolor: value === "user" ? theme.palette.primary.main : theme.palette.warning.dark,
-                      borderColor: "transparent !important",
-                    },
-                  },
-                }}
-              >
-                {row.options.map((opt) => (
-                  <ToggleButton key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </ToggleButton>
-                ))}
-              </ToggleButtonGroup>
-            </Box>
-          );
-        })}
+        <FeatureControlsFields controls={controls} onChange={setControls} disabled={saving} />
 
         {error && (
           <Typography role="alert" sx={{ fontSize: "0.76rem", color: theme.palette.error.main, mt: 0.5 }}>
@@ -183,7 +207,7 @@ export default function FeatureControlsDialog({ user, onClose, onSaved }) {
         )}
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+      <DialogActions sx={{ px: { xs: 2, sm: 3 }, pb: 2, gap: 1 }}>
         <Button
           size="small"
           onClick={() => setControls({ ...DEFAULT_FEATURE_CONTROLS })}

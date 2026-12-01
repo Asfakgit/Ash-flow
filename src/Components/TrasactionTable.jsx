@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useContext } from "react";
 import { useTheme } from "@mui/material/styles";
 import {
   getRowVal,
@@ -31,6 +31,7 @@ import ClearIcon from "@mui/icons-material/Clear";
 import ManageHistoryIcon from "@mui/icons-material/ManageHistory";
 import TransactionAuditModal from "./TransactionAuditModal";
 import EditTransactionModal from "./EditTransactionModal";
+import { ThemeContext } from "../ThemeContext";
 import { EmptyState, ReceiptPrintIcon } from "./FinanceAnimations";
 
 function Transactions({
@@ -44,6 +45,12 @@ function Transactions({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTxForAudit, setSelectedTxForAudit] = useState(null);
   const [selectedTxForEdit, setSelectedTxForEdit] = useState(null);
+  // Audit history & editing is hidden until the admin allows it (Admin → Controls).
+  const { featureControls } = useContext(ThemeContext);
+  const canOpen = featureControls?.historyAndEdit === "on";
+  const openTransaction = (row) => {
+    if (canOpen) setSelectedTxForAudit(row);
+  };
   const desktopScrollRef = useRef(null);
   const mobileScrollRef = useRef(null);
 
@@ -258,9 +265,9 @@ function Transactions({
                         key={idVal || index}
                         className="af-row"
                         style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
-                        onClick={() => setSelectedTxForAudit(row)}
+                        onClick={() => openTransaction(row)}
                         sx={{
-                          cursor: "pointer",
+                          cursor: canOpen ? "pointer" : "default",
                           transition: "background-color 0.15s",
                           "&:hover": {
                             backgroundColor: theme.palette.divider,
@@ -429,6 +436,7 @@ function Transactions({
                         </TableCell>
                         <TableCell align="right" sx={{ py: 0.5, pr: 1.5 }}>
                           <Box display="flex" alignItems="center" justifyContent="flex-end" gap={0.5}>
+                            {canOpen && (
                             <Tooltip title="View Audit History" arrow>
                               <IconButton
                                 size="small"
@@ -448,6 +456,7 @@ function Transactions({
                                 <ManageHistoryIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
+                            )}
                           </Box>
                         </TableCell>
                       </TableRow>
@@ -520,7 +529,7 @@ function Transactions({
                   elevation={0}
                   className="af-row"
                   style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
-                  onClick={() => setSelectedTxForAudit(row)}
+                  onClick={() => openTransaction(row)}
                   sx={{
                     px: 1.2,
                     py: 0.5,
@@ -529,7 +538,7 @@ function Transactions({
                     border: `1px solid ${theme.palette.divider}`,
                     width: "100%",
                     boxSizing: "border-box",
-                    cursor: "pointer",
+                    cursor: canOpen ? "pointer" : "default",
                     transition: "border-color 0.2s, background-color 0.15s",
                     "&:active": {
                       borderColor: theme.palette.primary.main,
@@ -654,6 +663,7 @@ function Transactions({
                     </Box>
 
                     <Box display="flex" alignItems="center" gap={0.4}>
+                      {canOpen && (
                       <IconButton
                         size="small"
                         onClick={(e) => {
@@ -668,6 +678,7 @@ function Transactions({
                       >
                         <ManageHistoryIcon sx={{ fontSize: 16 }} />
                       </IconButton>
+                      )}
                     </Box>
                   </Box>
 
@@ -732,7 +743,7 @@ function Transactions({
         open={Boolean(selectedTxForAudit)}
         onClose={() => setSelectedTxForAudit(null)}
         transaction={selectedTxForAudit}
-        onEdit={(tx) => setSelectedTxForEdit(tx)}
+        onEdit={canOpen ? (tx) => setSelectedTxForEdit(tx) : undefined}
       />
 
       <EditTransactionModal

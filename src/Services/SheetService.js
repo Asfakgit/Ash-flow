@@ -1,7 +1,7 @@
 import axios from "axios";
 
 export const DEFAULT_SHEETS_API_URL =
-  "https://script.google.com/macros/s/AKfycbwYnwtjKyIiqy_uj5H5HFs6ckp0rdrzca5HFpRn0WRhetwr_PyhE0qNy6F-0Oe1q6Hj/exec";
+  "https://script.google.com/macros/s/AKfycbwWvgwoqqVndBd_uk74ERljyLmJzOMeSEZGCOSUTH1FJdcYsBcbtsPTQTGmWjaH0MUD/exec";
 
 export const SHEETS_API_URL =
   (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_SHEETS_API_URL) ||
@@ -152,11 +152,32 @@ export const setAuthUser = (user) => {
 };
 
 // Settings the admin has taken over for this member. "user" = member decides.
-export const DEFAULT_FEATURE_CONTROLS = { reminder: "user", balanceSummary: "user", animations: "user" };
-export const getFeatureControls = (user = getAuthUser()) => ({
-  ...DEFAULT_FEATURE_CONTROLS,
-  ...(user?.role === "ADMIN" ? {} : user?.featureControls || {}),
-});
+// historyAndEdit (audit history + editing transactions) is an admin-only switch that stays "off" until granted.
+export const DEFAULT_FEATURE_CONTROLS = {
+  reminder: "user",
+  balanceSummary: "user",
+  animations: "user",
+  historyAndEdit: "off",
+};
+const ON_OFF_CONTROLS = ["historyAndEdit"];
+
+// How many features differ from the default (taken over or granted by the admin).
+export const countControlled = (controls) =>
+  Object.keys(DEFAULT_FEATURE_CONTROLS).filter(
+    (k) => controls?.[k] && controls[k] !== DEFAULT_FEATURE_CONTROLS[k]
+  ).length;
+
+export const getFeatureControls = (user = getAuthUser()) => {
+  if (user?.role === "ADMIN") {
+    // Admins are never restricted.
+    return { ...DEFAULT_FEATURE_CONTROLS, historyAndEdit: "on" };
+  }
+  const merged = { ...DEFAULT_FEATURE_CONTROLS, ...(user?.featureControls || {}) };
+  ON_OFF_CONTROLS.forEach((k) => {
+    if (merged[k] !== "on") merged[k] = "off";
+  });
+  return merged;
+};
 
 export const adminSetFeatureControls = async (targetUsername, controls) => {
   const token = getAuthToken();
