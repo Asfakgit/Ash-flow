@@ -284,7 +284,7 @@ export default function SettingsModal({
           overflowY: "auto",
           display: "flex",
           flexDirection: "column",
-          gap: 2.4,
+          gap: 2,
           // sections keep their size and the content scrolls, instead of squashing to fit
           "& > *": { flexShrink: 0 },
           "&::-webkit-scrollbar": { width: "4px" },
@@ -306,7 +306,7 @@ export default function SettingsModal({
           sx={{
             position: "relative",
             overflow: "hidden",
-            p: 2,
+            p: 1.5,
             borderRadius: 3,
             bgcolor:
               theme.palette.mode === "dark"
@@ -320,48 +320,18 @@ export default function SettingsModal({
             gap: 2,
           }}
         >
-          {/* One-off premium sheen across the profile card each time Settings opens */}
-          {open && (
-            <Box
-              aria-hidden="true"
-              className="af-sheen"
-              sx={{
-                "--af-sheen": isUserPremium(userObj)
-                  ? "rgba(229, 193, 88, 0.2)"
-                  : `${theme.palette.primary.main}24`,
-              }}
-            />
-          )}
-
           <Box sx={{ position: "relative" }}>
-            <Box
-              aria-hidden="true"
-              className="af-ring"
-              sx={{
-                background: `conic-gradient(from 0deg, ${
-                  isUserPremium(userObj) ? "#E5C158" : theme.palette.primary.main
-                }, transparent 30%, ${
-                  isUserPremium(userObj) ? "#E5C158" : theme.palette.primary.main
-                } 50%, transparent 80%, ${
-                  isUserPremium(userObj) ? "#E5C158" : theme.palette.primary.main
-                })`,
-                animationPlayState: open ? "running" : "paused",
-              }}
-            />
             <Box
               onClick={() => fileInputRef.current?.click()}
               sx={{
-                width: 62,
-                height: 62,
+                width: 52,
+                height: 52,
                 borderRadius: "50%",
                 cursor: "pointer",
                 overflow: "hidden",
                 border: isUserPremium(userObj)
                   ? "2px solid #E5C158"
                   : `2px solid ${theme.palette.primary.main}`,
-                boxShadow: isUserPremium(userObj)
-                  ? "0 4px 16px rgba(229, 193, 88, 0.35)"
-                  : `0 4px 16px ${theme.palette.primary.main}38`,
                 position: "relative",
                 display: "flex",
                 alignItems: "center",
@@ -566,7 +536,8 @@ export default function SettingsModal({
         {!isAdmin && !isUserPremium(userObj) && (
           <Box
             sx={{
-              p: 2,
+              px: 1.5,
+              py: 1.25,
               borderRadius: 3,
               border: "1px solid rgba(229, 193, 88, 0.35)",
               bgcolor: "rgba(229, 193, 88, 0.06)",
@@ -584,9 +555,9 @@ export default function SettingsModal({
             </Box>
             <Typography
               variant="body2"
-              sx={{ color: theme.palette.text.secondary, fontSize: "0.82rem", mb: 1.4 }}
+              sx={{ color: theme.palette.text.secondary, fontSize: "0.78rem", mb: 1 }}
             >
-              Premium is activated by the admin. Message them on WhatsApp to subscribe or renew.
+              Message the admin on WhatsApp to subscribe or renew.
             </Typography>
             <AdminContact
               title={null}
@@ -897,40 +868,12 @@ export default function SettingsModal({
           </Box>
         </Box>
 
-        <Box
-          sx={{
-            p: 1.6,
-            borderRadius: 3,
-            bgcolor:
-              theme.palette.mode === "dark"
-                ? "rgba(255, 255, 255, 0.02)"
-                : "rgba(0, 0, 0, 0.015)",
-            border: `1px solid ${theme.palette.divider}`,
-            textAlign: "center",
-          }}
+        <Typography
+          variant="caption"
+          sx={{ color: theme.palette.text.secondary, textAlign: "center", fontSize: "0.7rem" }}
         >
-          <Typography
-            variant="caption"
-            fontWeight="700"
-            sx={{ color: theme.palette.text.primary, display: "block" }}
-          >
-            Ash Flow Finance Portal • v2.0
-          </Typography>
-          <Typography
-            variant="caption"
-            sx={{
-              color: theme.palette.text.secondary,
-              fontSize: "0.72rem",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 0.4,
-              mt: 0.3,
-            }}
-          >
-            Crafted by Ashfak{" "}
-          </Typography>
-        </Box>
+          Ash Flow • v2.0 • Crafted by Ashfak
+        </Typography>
 
         {onLogout && (
           <Button

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Typography, Switch, TextField, Button, CircularProgress } from "@mui/material";
+import { Box, Typography, Switch, Button, CircularProgress } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
@@ -16,6 +16,18 @@ import {
 
 const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+// "Every day", "Weekdays", "Weekends" or "Mon, Wed, Fri".
+const daysSummary = (days = []) => {
+  const sorted = [...days].sort();
+  const key = sorted.join(",");
+  if (sorted.length === 7) return "Every day";
+  if (key === "1,2,3,4,5") return "Weekdays";
+  if (key === "0,6") return "Weekends";
+  return sorted.map((d) => SHORT_DAYS[d]).join(", ");
+};
 
 const to12h = (time) => {
   const [h, m] = String(time || "21:00").split(":").map(Number);
@@ -131,29 +143,51 @@ export default function ReminderSettings() {
     }
   };
 
+  // Only shown when something limits delivery; when push works there is nothing to explain.
   const deliveryNote =
     permission === "denied"
-      ? "Notifications are blocked on this device. Allow them in settings to get the reminder here."
+      ? "Notifications are blocked on this device. Allow them in your phone settings to get the reminder."
       : mode === "push"
-      ? "Arrives on this device even when Ash Flow is closed."
+      ? ""
       : platform === "desktop"
-      ? "On this computer it shows while Ash Flow is open."
+      ? "On this computer it shows only while Ash Flow is open."
       : mode === "local"
-      ? "In this browser it shows while Ash Flow is open."
+      ? "In this browser it shows only while Ash Flow is open."
       : "Push notifications aren't set up in this app build yet.";
+
+  const timeInputRef = useRef(null);
+  const openTimePicker = () => {
+    const input = timeInputRef.current;
+    if (!input) return;
+    try {
+      if (typeof input.showPicker === "function") input.showPicker();
+      else input.focus();
+    } catch {
+      input.focus();
+    }
+  };
+
+  const rowSx = {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 1,
+    py: 1,
+    borderTop: `1px solid ${theme.palette.divider}`,
+  };
 
   return (
     <Box
       sx={{
         mt: 1,
         px: 2,
-        py: 1,
         borderRadius: 3,
         bgcolor: dark ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.02)",
         border: `1px solid ${theme.palette.divider}`,
       }}
     >
-      <Box display="flex" alignItems="center" justifyContent="space-between" gap={1}>
+      {/* On/off with a one-line summary of the schedule */}
+      <Box display="flex" alignItems="center" justifyContent="space-between" gap={1} sx={{ py: 1 }}>
         <Box display="flex" alignItems="center" gap={1.2} sx={{ minWidth: 0 }}>
           <NotificationsActiveOutlinedIcon sx={{ fontSize: 18, color: green }} />
           <Box sx={{ minWidth: 0 }}>
@@ -161,7 +195,9 @@ export default function ReminderSettings() {
               Daily reminder
             </Typography>
             <Typography variant="caption" sx={{ color: theme.palette.text.secondary, fontSize: "0.72rem" }}>
-              Today's lending, borrowing and totals
+              {reminder.enabled
+                ? `${daysSummary(reminder.days)} at ${to12h(reminder.time)}`
+                : "A summary of your day, every evening"}
             </Typography>
           </Box>
         </Box>
@@ -178,21 +214,55 @@ export default function ReminderSettings() {
       </Box>
 
       {reminder.enabled && (
-        <Box sx={{ mt: 1.1 }}>
-          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
-            <TextField
+        <>
+          {/* Time: the whole row opens the phone's time picker */}
+          <Box sx={{ ...rowSx, position: "relative", cursor: "pointer" }} onClick={openTimePicker}>
+            <Typography variant="body2" sx={{ fontSize: "0.85rem" }}>
+              Time
+            </Typography>
+            <Box
+              sx={{
+                px: 1.4,
+                py: 0.5,
+                borderRadius: 2,
+                fontWeight: 800,
+                fontSize: "0.92rem",
+                color: green,
+                bgcolor: alpha(green, dark ? 0.16 : 0.1),
+                whiteSpace: "nowrap",
+              }}
+            >
+              {to12h(reminder.time)}
+            </Box>
+            <input
+              ref={timeInputRef}
               type="time"
-              size="small"
+              step={300}
               value={reminder.time}
               onChange={handleTime}
-              slotProps={{ htmlInput: { step: 300, "aria-label": "Reminder time" } }}
-              sx={{
-                width: 128,
-                "& .MuiInputBase-input": { py: 0.7, fontWeight: 700, fontSize: "0.9rem" },
-                "& input::-webkit-calendar-picker-indicator": { filter: dark ? "invert(1)" : "none" },
+              aria-label="Reminder time"
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                opacity: 0,
+                border: 0,
+                cursor: "pointer",
               }}
             />
-            <Box display="flex" gap={0.5} role="group" aria-label="Reminder days">
+          </Box>
+
+          {/* Days */}
+          <Box sx={{ ...rowSx, flexDirection: "column", alignItems: "stretch" }}>
+            <Typography variant="body2" sx={{ fontSize: "0.85rem", mb: 0.75 }}>
+              Days
+            </Typography>
+            <Box
+              role="group"
+              aria-label="Reminder days"
+              sx={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 0.5 }}
+            >
               {DAYS.map((label, day) => {
                 const on = reminder.days.includes(day);
                 return (
@@ -204,17 +274,16 @@ export default function ReminderSettings() {
                     aria-pressed={on}
                     aria-label={DAY_NAMES[day]}
                     sx={{
-                      width: 28,
-                      height: 28,
+                      height: 34,
                       p: 0,
-                      borderRadius: "50%",
+                      borderRadius: 2,
                       cursor: "pointer",
                       fontWeight: 800,
-                      fontSize: "0.72rem",
+                      fontSize: "0.78rem",
                       fontFamily: "inherit",
-                      border: `1px solid ${on ? alpha(green, 0.6) : theme.palette.divider}`,
-                      bgcolor: on ? alpha(green, dark ? 0.22 : 0.14) : "transparent",
-                      color: on ? green : theme.palette.text.secondary,
+                      border: `1px solid ${on ? green : theme.palette.divider}`,
+                      bgcolor: on ? green : "transparent",
+                      color: on ? "#fff" : theme.palette.text.secondary,
                       transition: "all 0.15s ease",
                     }}
                   >
@@ -225,37 +294,34 @@ export default function ReminderSettings() {
             </Box>
           </Box>
 
-          <Box display="flex" alignItems="center" justifyContent="space-between" gap={1} sx={{ mt: 1 }}>
-            <Typography sx={{ fontSize: "0.7rem", color: theme.palette.text.secondary, lineHeight: 1.35 }}>
-              {deliveryNote}
-            </Typography>
+          {/* Test + a note only when delivery is limited */}
+          <Box sx={{ ...rowSx, flexDirection: "column", alignItems: "stretch", gap: 0.75 }}>
+            {deliveryNote && (
+              <Typography sx={{ fontSize: "0.72rem", color: theme.palette.warning.main, lineHeight: 1.4 }}>
+                {deliveryNote}
+              </Typography>
+            )}
             <Button
-              size="small"
+              fullWidth
               variant="outlined"
               onClick={handleTest}
               disabled={testing}
-              startIcon={testing ? <CircularProgress size={12} /> : <SendRoundedIcon sx={{ fontSize: 14 }} />}
-              sx={{
-                flexShrink: 0,
-                textTransform: "none",
-                fontWeight: 700,
-                fontSize: "0.74rem",
-                borderRadius: "8px",
-                py: 0.3,
-              }}
+              startIcon={testing ? <CircularProgress size={14} /> : <SendRoundedIcon sx={{ fontSize: 16 }} />}
+              sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.82rem", borderRadius: 2, py: 0.6 }}
             >
-              Send test
+              Send a test notification
             </Button>
           </Box>
-        </Box>
+        </>
       )}
 
       {status && (
         <Typography
           role="status"
           sx={{
-            mt: 0.8,
-            fontSize: "0.72rem",
+            pb: 1,
+            mt: reminder.enabled ? 0 : -0.5,
+            fontSize: "0.74rem",
             fontWeight: 600,
             color: status.tone === "error" ? theme.palette.error.main : green,
           }}

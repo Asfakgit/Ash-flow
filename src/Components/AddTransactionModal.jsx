@@ -81,8 +81,9 @@ export default function AddTransactionModal({
 
   const existingPersonNames = useMemo(() => rankPersonNames(transactions), [transactions]);
 
+  // Suggest names only once something is typed; an empty box shows no list.
   const filterPersonOptions = (options, { inputValue }) => {
-    if (!inputValue || !inputValue.trim()) return options;
+    if (!inputValue || !inputValue.trim()) return [];
     const query = inputValue.trim().toLowerCase();
     const startsWith = [];
     const contains = [];
@@ -322,7 +323,6 @@ export default function AddTransactionModal({
         <Box>
           <Autocomplete
             freeSolo
-            openOnFocus
             autoHighlight
             options={existingPersonNames}
             filterOptions={filterPersonOptions}
@@ -378,7 +378,7 @@ export default function AddTransactionModal({
                 label="Person Name *"
                 fullWidth
                 size="small"
-                placeholder="Type first letter or select name"
+                placeholder="Type a name"
                 variant="outlined"
               />
             )}

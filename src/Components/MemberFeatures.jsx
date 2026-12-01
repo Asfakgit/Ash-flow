@@ -21,29 +21,31 @@ import FeatureArt from "./FeatureArt";
 
 const BALANCE_LABELS = { borrowed: "Borrowed", lent: "Lent", both: "Both" };
 
-// Every feature the admin can control, what it gives the member, and where to find it.
+// Every feature the admin can control, explained for the member.
 const FEATURES = [
   {
     key: "reminder",
     label: "Daily reminder",
-    tagline: "Never forget an entry",
-    points: [
-      "A notification every evening at the time you pick",
-      "Today's lent, borrowed and paid-back amounts",
-      "Your total to get back and to pay",
+    description: "An evening notification that sums up your day.",
+    howItWorks: [
+      "Pick a time and the days you want it.",
+      "Get today's entries and your totals in one notification.",
     ],
+    example: "“Lent ₹500 → Nazim · To get back ₹2,945”",
+    goodFor: "A quick end-of-day check.",
     whereOn: "Set the time and days under Daily reminder in Settings.",
     status: (v) => (v === "off" ? "locked" : "on"),
   },
   {
     key: "balanceSummary",
     label: "Balance summary",
-    tagline: "Your totals at a glance",
-    points: [
-      "A card above Person Balances",
-      "How much you owe and to how many people",
-      "How much you'll get back",
+    description: "Your total owed and to get back, above Person Balances.",
+    howItWorks: [
+      "Choose Borrowed, Lent or Both.",
+      "It updates as soon as you add or settle a transaction.",
     ],
+    example: "“You owe ₹1,200 · To get back ₹2,945”",
+    goodFor: "Seeing your totals at a glance.",
     whereOn: "Choose Borrowed, Lent, Both or Hide under Balance summary in Settings.",
     status: (v) => (v === "off" ? "locked" : v === "user" ? "on" : "admin"),
     adminDetail: (v) => `The admin has set it to show “${BALANCE_LABELS[v] || v}”.`,
@@ -51,8 +53,10 @@ const FEATURES = [
   {
     key: "animations",
     label: "Animations",
-    tagline: "A smoother, livelier app",
-    points: ["Totals that count up", "Cards that slide and fade in", "Gentle effects when you save"],
+    description: "Smooth motion effects across the app.",
+    howItWorks: ["Totals count up when they change.", "Cards slide in as they appear."],
+    example: "Your balance rolls up from ₹0 to ₹2,945.",
+    goodFor: "A smoother, more polished feel.",
     whereOn: "Switch it on or off under Animations in Settings.",
     status: (v) => (v === "off" ? "locked" : v === "user" ? "on" : "admin"),
     adminDetail: () => "The admin has turned it on for you.",
@@ -60,11 +64,13 @@ const FEATURES = [
   {
     key: "historyAndEdit",
     label: "Audit history & editing",
-    tagline: "See and fix every change",
-    points: [
-      "Every change to a transaction: who, when, old and new values",
-      "Edit a saved transaction when something was entered wrong",
+    description: "See every change to a transaction and fix mistakes.",
+    howItWorks: [
+      "Tap a transaction to see who changed what, and when.",
+      "Tap Edit Transaction to correct it, with a reason.",
     ],
+    example: "“Edited amount: ₹500 → ₹700 · 1 Dec”",
+    goodFor: "Correcting entries with a clear record.",
     whereOn: "Tap any transaction to open its history, then tap Edit Transaction.",
     status: (v) => (v === "on" ? "on" : "locked"),
   },
@@ -96,9 +102,28 @@ function StatusChip({ status }) {
   );
 }
 
+function SectionLabel({ children }) {
+  const theme = useTheme();
+  return (
+    <Typography
+      sx={{
+        fontSize: "0.66rem",
+        fontWeight: 800,
+        letterSpacing: "0.07em",
+        textTransform: "uppercase",
+        color: theme.palette.text.secondary,
+        mt: 1.25,
+        mb: 0.4,
+      }}
+    >
+      {children}
+    </Typography>
+  );
+}
+
 /*
- * Settings → Features: a collage card that opens a popup describing each
- * feature. Tapping a locked feature shows the admin's WhatsApp to unlock it.
+ * Settings → Features: a small card with a strip of feature pictures. It opens a
+ * popup that explains each feature; tapping one shows the admin's WhatsApp.
  */
 export default function MemberFeatures({ featureControls, username }) {
   const theme = useTheme();
@@ -111,8 +136,7 @@ export default function MemberFeatures({ featureControls, username }) {
     const value = featureControls?.[f.key];
     return { ...f, value, status: f.status(value) };
   });
-  const lockedCount = items.filter((f) => f.status === "locked").length;
-  const lockedLabels = items.filter((f) => f.status === "locked").map((f) => f.label);
+  const locked = items.filter((f) => f.status === "locked");
 
   const close = () => {
     setOpen(false);
@@ -121,7 +145,7 @@ export default function MemberFeatures({ featureControls, username }) {
 
   return (
     <>
-      {/* Settings card: 2×2 collage of the feature pictures */}
+      {/* Compact Settings card */}
       <ButtonBase
         onClick={() => setOpen(true)}
         aria-label="See all features"
@@ -130,15 +154,25 @@ export default function MemberFeatures({ featureControls, username }) {
           display: "block",
           textAlign: "left",
           borderRadius: 3,
-          p: 1.25,
+          px: 1.5,
+          py: 1.1,
           border: `1px solid ${theme.palette.divider}`,
           bgcolor: dark ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.02)",
-          transition: "border-color 0.2s ease, transform 0.15s ease",
           "&:hover": { borderColor: theme.palette.primary.main },
-          "&:active": { transform: "scale(0.99)" },
         }}
       >
-        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0.75, fontSize: "7px" }}>
+        <Box display="flex" alignItems="center" gap={1}>
+          <AutoAwesomeRoundedIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
+          <Typography variant="body2" fontWeight="700" sx={{ fontSize: "0.88rem", flex: 1 }}>
+            Features
+          </Typography>
+          <Typography variant="caption" sx={{ color: theme.palette.text.secondary, fontSize: "0.72rem" }}>
+            {locked.length > 0 ? `${locked.length} locked` : "All on"}
+          </Typography>
+          <ChevronRightRoundedIcon sx={{ fontSize: 20, color: theme.palette.text.secondary }} />
+        </Box>
+
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 0.6, mt: 0.9, fontSize: "5px" }}>
           {items.map((f) => (
             <Box key={f.key} sx={{ position: "relative", pointerEvents: "none" }}>
               <FeatureArt featureKey={f.key} />
@@ -146,10 +180,10 @@ export default function MemberFeatures({ featureControls, username }) {
                 <Box
                   sx={{
                     position: "absolute",
-                    top: 4,
-                    right: 4,
-                    width: 18,
-                    height: 18,
+                    top: 3,
+                    right: 3,
+                    width: 14,
+                    height: 14,
                     borderRadius: "50%",
                     display: "grid",
                     placeItems: "center",
@@ -157,30 +191,15 @@ export default function MemberFeatures({ featureControls, username }) {
                     color: "#fff",
                   }}
                 >
-                  <LockOutlinedIcon sx={{ fontSize: 11 }} />
+                  <LockOutlinedIcon sx={{ fontSize: 9 }} />
                 </Box>
               )}
             </Box>
           ))}
         </Box>
-
-        <Box display="flex" alignItems="center" gap={1} mt={1.25} px={0.5}>
-          <AutoAwesomeRoundedIcon sx={{ fontSize: 20, color: theme.palette.primary.main }} />
-          <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="body2" fontWeight="800" sx={{ fontSize: "0.92rem", lineHeight: 1.2 }}>
-              Features
-            </Typography>
-            <Typography variant="caption" sx={{ color: theme.palette.text.secondary, fontSize: "0.74rem" }}>
-              {lockedCount > 0
-                ? `${lockedCount} of ${items.length} locked · tap to see what you can unlock`
-                : "Everything is on · tap to see what each one does"}
-            </Typography>
-          </Box>
-          <ChevronRightRoundedIcon sx={{ color: theme.palette.text.secondary }} />
-        </Box>
       </ButtonBase>
 
-      {/* Popup: one card per feature with its picture and details */}
+      {/* Popup with a detailed explanation of each feature */}
       <Dialog
         open={open}
         onClose={close}
@@ -205,11 +224,10 @@ export default function MemberFeatures({ featureControls, username }) {
             borderBottom: `1px solid ${theme.palette.divider}`,
           }}
         >
-          <AutoAwesomeRoundedIcon sx={{ color: theme.palette.primary.main }} />
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography sx={{ fontWeight: 800, fontSize: "1.05rem", lineHeight: 1.2 }}>Features</Typography>
             <Typography variant="caption" sx={{ color: theme.palette.text.secondary }}>
-              Tap a feature to ask the admin about it
+              Tap a feature for details and to contact the admin
             </Typography>
           </Box>
           <IconButton aria-label="Close" onClick={close} sx={{ width: 40, height: 40 }}>
@@ -219,15 +237,20 @@ export default function MemberFeatures({ featureControls, username }) {
 
         <Box
           sx={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: "auto",
             p: 2,
             pb: "max(env(safe-area-inset-bottom, 0px), 16px)",
-            overflowY: "auto",
-            display: "grid",
-            gap: 1.5,
+            display: "flex",
+            flexDirection: "column",
+            gap: 1.25,
+            "& > *": { flexShrink: 0 },
           }}
         >
           {items.map((f) => {
             const selected = selectedKey === f.key;
+            const s = STATUS_STYLE[f.status];
             return (
               <Box
                 key={f.key}
@@ -242,40 +265,104 @@ export default function MemberFeatures({ featureControls, username }) {
                 <ButtonBase
                   onClick={() => setSelectedKey(selected ? null : f.key)}
                   aria-expanded={selected}
-                  sx={{ width: "100%", display: "block", textAlign: "left" }}
+                  sx={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "stretch",
+                    gap: 1.25,
+                    p: 1,
+                    textAlign: "left",
+                  }}
                 >
-                  <Box sx={{ fontSize: { xs: "14px", sm: "16px" }, p: 1, pb: 0, pointerEvents: "none" }}>
+                  <Box
+                    sx={{
+                      width: { xs: 104, sm: 128 },
+                      flexShrink: 0,
+                      fontSize: { xs: "8.6px", sm: "10px" },
+                      pointerEvents: "none",
+                      alignSelf: "center",
+                    }}
+                  >
                     <FeatureArt featureKey={f.key} />
                   </Box>
-                  <Box sx={{ px: 1.75, pt: 1.25, pb: 1.5 }}>
-                    <Box display="flex" alignItems="center" gap={1} mb={0.25}>
-                      <Typography sx={{ fontWeight: 800, fontSize: "0.98rem", flex: 1, minWidth: 0 }}>
-                        {f.label}
-                      </Typography>
+
+                  <Box sx={{ minWidth: 0, flex: 1, py: 0.25, display: "flex", flexDirection: "column" }}>
+                    <Typography sx={{ fontWeight: 800, fontSize: "0.94rem", lineHeight: 1.25 }}>
+                      {f.label}
+                    </Typography>
+                    <Box sx={{ mt: 0.5, mb: 0.6 }}>
                       <StatusChip status={f.status} />
                     </Box>
-                    <Typography variant="body2" sx={{ color: theme.palette.text.secondary, fontSize: "0.8rem", mb: 0.75 }}>
-                      {f.tagline}
+                    <Typography
+                      variant="body2"
+                      sx={{ fontSize: "0.78rem", color: theme.palette.text.secondary, lineHeight: 1.4 }}
+                    >
+                      {f.description}
                     </Typography>
-                    <Box component="ul" sx={{ m: 0, pl: 2.25, display: "grid", gap: 0.25 }}>
-                      {f.points.map((p) => (
-                        <Typography component="li" key={p} variant="body2" sx={{ fontSize: "0.8rem" }}>
-                          {p}
-                        </Typography>
-                      ))}
+                    <Box
+                      display="flex"
+                      alignItems="center"
+                      gap={0.25}
+                      mt="auto"
+                      pt={0.75}
+                      sx={{ color: theme.palette.primary.main }}
+                    >
+                      <Typography variant="body2" sx={{ fontSize: "0.76rem", fontWeight: 700 }}>
+                        {selected
+                          ? "Hide details"
+                          : f.status === "on"
+                          ? "Details"
+                          : "Details & contact admin"}
+                      </Typography>
+                      <ChevronRightRoundedIcon
+                        sx={{
+                          fontSize: 18,
+                          transform: selected ? "rotate(-90deg)" : "rotate(90deg)",
+                          transition: "transform 0.2s ease",
+                        }}
+                      />
                     </Box>
                   </Box>
                 </ButtonBase>
 
                 <Collapse in={selected} unmountOnExit>
+                  <Box sx={{ px: 1.75, pb: 0.5, borderTop: `1px solid ${theme.palette.divider}` }}>
+                    <SectionLabel>How it works</SectionLabel>
+                    <Box component="ol" sx={{ m: 0, pl: 2.25, display: "grid", gap: 0.35 }}>
+                      {f.howItWorks.map((step) => (
+                        <Typography component="li" key={step} variant="body2" sx={{ fontSize: "0.82rem" }}>
+                          {step}
+                        </Typography>
+                      ))}
+                    </Box>
+
+                    <SectionLabel>Example</SectionLabel>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        fontSize: "0.8rem",
+                        px: 1.1,
+                        py: 0.75,
+                        borderRadius: 1.5,
+                        bgcolor: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.035)",
+                      }}
+                    >
+                      {f.example}
+                    </Typography>
+
+                    <SectionLabel>Good for</SectionLabel>
+                    <Typography variant="body2" sx={{ fontSize: "0.82rem", mb: 1.25 }}>
+                      {f.goodFor}
+                    </Typography>
+                  </Box>
                   <Box
                     sx={{
                       mx: 1.75,
                       mb: 1.5,
                       p: 1.5,
                       borderRadius: 2,
-                      bgcolor: alpha(STATUS_STYLE[f.status].color, dark ? 0.1 : 0.07),
-                      border: `1px solid ${alpha(STATUS_STYLE[f.status].color, 0.3)}`,
+                      bgcolor: alpha(s.color, dark ? 0.1 : 0.07),
+                      border: `1px solid ${alpha(s.color, 0.3)}`,
                     }}
                   >
                     {f.status === "on" ? (
@@ -284,10 +371,13 @@ export default function MemberFeatures({ featureControls, username }) {
                       </Typography>
                     ) : (
                       <>
-                        <Typography variant="body2" sx={{ fontSize: "0.82rem", fontWeight: 600, mb: 1.1 }}>
+                        <Typography variant="body2" sx={{ fontSize: "0.84rem", fontWeight: 800, mb: 0.4 }}>
+                          Contact admin
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontSize: "0.8rem", mb: 1.1 }}>
                           {f.status === "admin" && f.adminDetail
-                            ? `${f.adminDetail(f.value)} To change it, contact the admin.`
-                            : "Locked for your account. Contact the admin to turn it on."}
+                            ? `${f.adminDetail(f.value)} To choose it yourself, message the admin on WhatsApp.`
+                            : `${f.label} is locked for your account. Message the admin on WhatsApp to turn it on.`}
                         </Typography>
                         <AdminContact
                           title={null}
@@ -305,21 +395,14 @@ export default function MemberFeatures({ featureControls, username }) {
             );
           })}
 
-          {lockedCount > 1 && (
-            <Box
-              sx={{
-                p: 1.75,
-                borderRadius: 3,
-                border: `1px dashed ${theme.palette.divider}`,
-                textAlign: "center",
-              }}
-            >
+          {locked.length > 1 && (
+            <Box sx={{ p: 1.75, borderRadius: 3, border: `1px dashed ${theme.palette.divider}`, textAlign: "center" }}>
               <Typography variant="body2" sx={{ fontWeight: 700, fontSize: "0.86rem", mb: 1 }}>
-                Want all {lockedCount} locked features?
+                Want all {locked.length} locked features?
               </Typography>
               <AdminContact
                 title={null}
-                message={`Hi, please turn on ${lockedLabels.join(", ")} for my account @${username || ""}.`}
+                message={`Hi, please turn on ${locked.map((f) => f.label).join(", ")} for my account @${username || ""}.`}
               />
             </Box>
           )}

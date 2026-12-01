@@ -28,6 +28,7 @@ import PaymentsIcon from "@mui/icons-material/Payments";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import ArrowDownwardRoundedIcon from "@mui/icons-material/ArrowDownwardRounded";
 import { ThemeContext } from "../ThemeContext";
+import { computeCloseInfo } from "../Services/closeInfo";
 import soundEffects from "../Services/soundEffects";
 import TransactionAuditModal from "./TransactionAuditModal";
 import EditTransactionModal from "./EditTransactionModal";
@@ -173,32 +174,47 @@ function PersonBalance({
     setHistoryFilter("all");
   }, [selectedPerson]);
 
+  // Which transaction each Settled row closed, and when (see computeCloseInfo).
+  const closeInfo = useMemo(() => computeCloseInfo(personHistory), [personHistory]);
+
+  const visibleHistory = useMemo(
+    () => personHistory.filter((r) => !closeInfo.hiddenIds.has(String(getRowVal(r, 0, "id", "")).trim())),
+    [personHistory, closeInfo]
+  );
+
+  const isRowClosed = (r) => {
+    const t = String(getRowVal(r, 3, "type", "")).toLowerCase();
+    return t.includes("settled") || closeInfo.closedOn.has(String(getRowVal(r, 0, "id", "")).trim());
+  };
+
   const filterCounts = useMemo(() => {
     let lent = 0;
     let borrowed = 0;
     let partial = 0;
-    let settled = 0;
-    personHistory.forEach((r) => {
+    let closed = 0;
+    visibleHistory.forEach((r) => {
       const t = String(getRowVal(r, 3, "type", "")).toLowerCase();
       if (t === "lent") lent++;
       else if (t === "borrowed") borrowed++;
       else if (t === "partial payment") partial++;
-      else if (t.includes("settled")) settled++;
+      if (isRowClosed(r)) closed++;
     });
-    return { all: personHistory.length, lent, borrowed, partial, settled };
-  }, [personHistory]);
+    return { all: visibleHistory.length, lent, borrowed, partial, settled: closed };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleHistory, closeInfo]);
 
   const filteredHistory = useMemo(() => {
-    if (historyFilter === "all") return personHistory;
-    return personHistory.filter((r) => {
+    if (historyFilter === "all") return visibleHistory;
+    return visibleHistory.filter((r) => {
       const t = String(getRowVal(r, 3, "type", "")).toLowerCase();
       if (historyFilter === "lent") return t === "lent";
       if (historyFilter === "borrowed") return t === "borrowed";
       if (historyFilter === "partial") return t === "partial payment";
-      if (historyFilter === "settled") return t.includes("settled");
+      if (historyFilter === "settled") return isRowClosed(r);
       return true;
     });
-  }, [personHistory, historyFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleHistory, historyFilter, closeInfo]);
 
   const handleQuickAddForPerson = (type) => {
     if (onOpenAdd && selectedPerson) {
@@ -235,6 +251,7 @@ function PersonBalance({
     const rows = getDataRows(transactions);
     const balanceMap = {};
     const hasSettledMap = {};
+    const lastActivityMap = {}; // person -> id (creation time) of their latest transaction
     const allPeople = new Set();
 
     // Sort rows from oldest to newest by id so running balance is calculated chronologically
@@ -249,6 +266,8 @@ function PersonBalance({
       if (!rawPerson || !String(rawPerson).trim()) return;
       const person = capitalizeName(rawPerson);
       allPeople.add(person);
+      // Rows run oldest → newest, so the last one seen is the person's most recent.
+      lastActivityMap[person] = Number(getRowVal(row, 0, "id", 0)) || 0;
       const amount = parseFloat(getRowVal(row, 2, "amount", 0)) || 0;
       const type = String(getRowVal(row, 3, "type", "")).toLowerCase();
       const notes = String(getRowVal(row, 5, "notes", "")).toLowerCase();
@@ -296,7 +315,12 @@ function PersonBalance({
       }
     });
 
-    active.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    // Most recent activity first; same time → larger amount first.
+    active.sort(
+      (a, b) =>
+        (lastActivityMap[b[0]] || 0) - (lastActivityMap[a[0]] || 0) ||
+        Math.abs(b[1]) - Math.abs(a[1])
+    );
     settled.sort((a, b) => a[0].localeCompare(b[0]));
 
     return { activeEntries: active, settledEntries: settled };
@@ -409,7 +433,12 @@ function PersonBalance({
       "Cash";
 
     const isSettled = String(type).toLowerCase().includes("settled");
-    if (isSettled || (rowId && closedRowIds.has(String(rowId)))) return;
+    if (
+      isSettled ||
+      (rowId && closedRowIds.has(String(rowId))) ||
+      closeInfo.closedOn.has(String(rowId).trim())
+    )
+      return;
 
     try {
       soundEffects.playSettle();
@@ -1295,7 +1324,7 @@ function PersonBalance({
 
             {filterCounts.settled > 0 && (
               <Chip
-                label={`Settled (${filterCounts.settled})`}
+                label={`Closed (${filterCounts.settled})`}
                 size="small"
                 onClick={() => setHistoryFilter("settled")}
                 sx={{
@@ -1350,7 +1379,9 @@ function PersonBalance({
               const isBorrowed = typeLower === "borrowed";
               const isPartial = typeLower === "partial payment";
               const isSettled = typeLower.includes("settled");
-              const isClosed = isSettled || Boolean(idVal && closedRowIds.has(String(idVal)));
+              const closedDate = closeInfo.closedOn.get(String(idVal).trim());
+              const isClosed =
+                isSettled || closedDate !== undefined || Boolean(idVal && closedRowIds.has(String(idVal)));
 
               const badgeColor = isLent
                 ? "#10b981"
@@ -1391,7 +1422,7 @@ function PersonBalance({
                         theme.palette.mode === "dark"
                           ? "rgba(255, 255, 255, 0.045)"
                           : "rgba(0, 0, 0, 0.035)",
-                      borderColor: badgeColor,
+                      borderColor: isClosed ? "rgba(148, 163, 184, 0.5)" : badgeColor,
                     },
                   }}
                 >
@@ -1479,7 +1510,7 @@ function PersonBalance({
                     <Box display="flex" alignItems="center" gap={0.4}>
                       {isClosed ? (
                         <Chip
-                          label="Closed"
+                          label={closedDate ? `Closed ${formatDateDisplay(closedDate)}` : "Closed"}
                           size="small"
                           sx={{
                             height: 18,

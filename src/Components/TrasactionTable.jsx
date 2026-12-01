@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useContext } from "react";
+import { useState, useRef, useEffect, useContext, useMemo } from "react";
 import { useTheme } from "@mui/material/styles";
 import {
   getRowVal,
@@ -32,6 +32,7 @@ import ManageHistoryIcon from "@mui/icons-material/ManageHistory";
 import TransactionAuditModal from "./TransactionAuditModal";
 import EditTransactionModal from "./EditTransactionModal";
 import { ThemeContext } from "../ThemeContext";
+import { computeCloseInfo } from "../Services/closeInfo";
 import { EmptyState, ReceiptPrintIcon } from "./FinanceAnimations";
 
 function Transactions({
@@ -64,7 +65,11 @@ function Transactions({
   }, [searchQuery]);
 
   const rows = getDataRows(transactions);
+  // A Settled row that closed a transaction is folded into it: the transaction shows
+  // "Closed <date>" in gray and the Settled row is not listed separately.
+  const closeInfo = useMemo(() => computeCloseInfo(getDataRows(transactions)), [transactions]);
   const filteredRows = rows.filter((row) => {
+    if (closeInfo.hiddenIds.has(String(getRowVal(row, 0, "id", "")).trim())) return false;
     const q = searchQuery.toLowerCase().trim();
     if (!q) return true;
 
@@ -256,9 +261,10 @@ function Transactions({
                     );
                     const isLent = String(typeVal).toLowerCase() === "lent";
                     const isPartialPayment = String(typeVal).toLowerCase() === "partial payment";
-                    const isSettled = String(typeVal)
-                      .toLowerCase()
-                      .includes("settled");
+                    const closedDate = closeInfo.closedOn.get(String(getRowVal(row, 0, "id", "")).trim());
+                    // Closed transactions use the same gray as Settled rows.
+                    const isSettled =
+                      String(typeVal).toLowerCase().includes("settled") || closedDate !== undefined;
 
                     return (
                       <TableRow
@@ -301,6 +307,7 @@ function Transactions({
                           ₹{amountNum.toLocaleString("en-IN")}
                         </TableCell>
                         <TableCell sx={{ py: 0.75 }}>
+                          <Box display="flex" alignItems="center" gap={0.6} flexWrap="wrap">
                           <Chip
                             label={typeVal}
                             size="small"
@@ -334,6 +341,22 @@ function Transactions({
                               }`,
                             }}
                           />
+                          {closedDate !== undefined && (
+                            <Chip
+                              label={`Closed ${formatDateDisplay(closedDate)}`}
+                              size="small"
+                              sx={{
+                                fontWeight: 700,
+                                height: 20,
+                                fontSize: "0.64rem",
+                                borderRadius: "5px",
+                                backgroundColor: "rgba(148, 163, 184, 0.12)",
+                                color: "#94A3B8",
+                                border: "1px solid rgba(148, 163, 184, 0.25)",
+                              }}
+                            />
+                          )}
+                          </Box>
                         </TableCell>
                         <TableCell sx={{ py: 0.75 }}>
                           <Chip
@@ -519,9 +542,10 @@ function Transactions({
               );
               const isLent = String(typeVal).toLowerCase() === "lent";
               const isPartialPayment = String(typeVal).toLowerCase() === "partial payment";
-              const isSettled = String(typeVal)
-                .toLowerCase()
-                .includes("settled");
+              const closedDate = closeInfo.closedOn.get(String(getRowVal(row, 0, "id", "")).trim());
+              // Closed transactions use the same gray as Settled rows.
+              const isSettled =
+                String(typeVal).toLowerCase().includes("settled") || closedDate !== undefined;
 
               return (
                 <Paper
@@ -625,6 +649,21 @@ function Transactions({
                           }`,
                         }}
                       />
+                      {closedDate !== undefined && (
+                        <Chip
+                          label={`Closed ${formatDateDisplay(closedDate)}`}
+                          size="small"
+                          sx={{
+                            fontWeight: 700,
+                            height: 20,
+                            fontSize: "0.62rem",
+                            borderRadius: "5px",
+                            backgroundColor: "rgba(148, 163, 184, 0.12)",
+                            color: "#94A3B8",
+                            border: "1px solid rgba(148, 163, 184, 0.25)",
+                          }}
+                        />
+                      )}
                       <Chip
                         label={methodVal || "Cash"}
                         size="small"
