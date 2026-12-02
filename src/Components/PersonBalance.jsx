@@ -496,15 +496,16 @@ function PersonBalance({
       {(() => {
         const dark = theme.palette.mode === "dark";
         const cards = [];
-        // The chosen card always shows; with nothing outstanding it shows a calm "all clear" state.
+        // The chosen card always shows. Borrowed stays red with the animated warning,
+        // even at ₹0; Lent shows a calm "all clear" state when nothing is due.
         if (balanceBanner === "borrowed" || balanceBanner === "both") {
           const owes = owedSummary.total > 0.005;
           cards.push({
             key: "owe",
-            color: owes ? OWE_RED : GET_GREEN,
+            color: OWE_RED,
             label: owes ? "You owe" : "You owe nothing",
             summary: owedSummary,
-            alert: owes,
+            alert: true,
             clear: !owes,
             sub: "Pay first",
           });
@@ -564,10 +565,10 @@ function PersonBalance({
                     }),
                   }}
                 >
-                  {clear ? (
-                    <CheckCircleOutlineIcon sx={{ fontSize: 15 }} />
-                  ) : alert ? (
+                  {alert ? (
                     <WarningAmberRoundedIcon sx={{ fontSize: 15 }} />
+                  ) : clear ? (
+                    <CheckCircleOutlineIcon sx={{ fontSize: 15 }} />
                   ) : (
                     <ArrowDownwardRoundedIcon sx={{ fontSize: 15 }} />
                   )}

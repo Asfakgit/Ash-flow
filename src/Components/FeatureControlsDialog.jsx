@@ -17,6 +17,7 @@ import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsAc
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import AnimationIcon from "@mui/icons-material/Animation";
 import ManageHistoryIcon from "@mui/icons-material/ManageHistory";
+import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import { adminSetFeatureControls, DEFAULT_FEATURE_CONTROLS } from "../Services/SheetService";
 
 const FEATURE_ROWS = [
@@ -62,6 +63,17 @@ const FEATURE_ROWS = [
     defaultValue: "off",
     options: [
       { value: "off", label: "Hidden" },
+      { value: "on", label: "Allowed" },
+    ],
+  },
+  {
+    key: "chat",
+    label: "Chat",
+    hint: "Private chat with other members. Off signs them out of chat and hides them from People.",
+    icon: <ForumOutlinedIcon sx={{ fontSize: 18 }} />,
+    defaultValue: "off",
+    options: [
+      { value: "off", label: "Off" },
       { value: "on", label: "Allowed" },
     ],
   },

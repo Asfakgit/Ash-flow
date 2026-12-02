@@ -5,6 +5,7 @@ import ArrowDownwardRoundedIcon from "@mui/icons-material/ArrowDownwardRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import EditNoteRoundedIcon from "@mui/icons-material/EditNoteRounded";
+import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
 
 /*
  * Small drawn previews of each controllable feature, used as the "images" in
@@ -17,6 +18,7 @@ const FEATURE_COLORS = {
   balanceSummary: "#10b981",
   animations: "#f59e0b",
   historyAndEdit: "#0ea5e9",
+  chat: "#22c55e",
 };
 
 const OWE_RED = "#ef4444";
@@ -245,11 +247,54 @@ function HistoryArt() {
   );
 }
 
+function ChatArt() {
+  const theme = useTheme();
+  const dark = theme.palette.mode === "dark";
+  const c = FEATURE_COLORS.chat;
+  const bubble = (mine, text) => (
+    <Box
+      sx={{
+        alignSelf: mine ? "flex-end" : "flex-start",
+        maxWidth: "85%",
+        px: "0.65em",
+        py: "0.35em",
+        borderRadius: mine ? "0.8em 0.8em 0.25em 0.8em" : "0.8em 0.8em 0.8em 0.25em",
+        color: mine ? "#fff" : theme.palette.text.primary,
+        background: mine ? `linear-gradient(135deg, ${c} 0%, #16a34a 100%)` : dark ? "#2a2b31" : "#eef0f3",
+      }}
+    >
+      <Txt size={0.62} weight={600}>{text}</Txt>
+    </Box>
+  );
+  return (
+    <Frame color={c}>
+      <Panel sx={{ p: "0.6em 0.7em", display: "flex", flexDirection: "column", gap: "0.35em" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: "0.45em" }}>
+          <Box sx={{ width: "1.5em", height: "1.5em", borderRadius: "50%", bgcolor: alpha(c, 0.25), position: "relative", flexShrink: 0 }}>
+            <Box sx={{ position: "absolute", right: 0, bottom: 0, width: "0.5em", height: "0.5em", borderRadius: "50%", bgcolor: c }} />
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Txt size={0.66} weight={800} color={theme.palette.text.primary}>Burooj</Txt>
+            <Txt size={0.52} weight={700} color={c}>typing…</Txt>
+          </Box>
+        </Box>
+        {bubble(false, "I'll pay ₹68 today")}
+        {bubble(true, "Thanks!")}
+        <Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "0.2em", color: theme.palette.text.secondary }}>
+          <DoneAllRoundedIcon sx={{ fontSize: "0.7em", color: c }} />
+          <Txt size={0.5}>Seen</Txt>
+        </Box>
+      </Panel>
+    </Frame>
+  );
+}
+
 const ART = {
   reminder: ReminderArt,
   balanceSummary: BalanceArt,
   animations: AnimationsArt,
   historyAndEdit: HistoryArt,
+  chat: ChatArt,
 };
 
 export default function FeatureArt({ featureKey }) {

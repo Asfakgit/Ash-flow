@@ -74,6 +74,19 @@ const FEATURES = [
     whereOn: "Tap any transaction to open its history, then tap Edit Transaction.",
     status: (v) => (v === "on" ? "on" : "locked"),
   },
+  {
+    key: "chat",
+    label: "Chat",
+    description: "Private one-to-one chat with other Ash Flow members.",
+    howItWorks: [
+      "Find people and send a connection request.",
+      "Chat once they accept. You can block anyone, any time.",
+    ],
+    example: "“Burooj is typing…” · Seen ✓✓",
+    goodFor: "Sorting out payments with the people you deal with.",
+    whereOn: "Tap the chat bubble in the top bar.",
+    status: (v) => (v === "on" ? "on" : "locked"),
+  },
 ];
 
 const STATUS_STYLE = {
@@ -175,10 +188,10 @@ export default function MemberFeatures({ featureControls, username }) {
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+            gridTemplateColumns: `repeat(${FEATURES.length}, minmax(0, 1fr))`,
             gap: 0.6,
             mt: 0.9,
-            fontSize: { xs: "4px", sm: "5px" },
+            fontSize: { xs: "3.6px", sm: "4.6px" },
           }}
         >
           {items.map((f) => (

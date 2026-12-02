@@ -1,0 +1,384 @@
+/*
+ * Chat state shared by the navbar badge and the chat screen.
+ *
+ * After a member logs in it loads the Firebase code (code-split), signs in with
+ * the Ash Flow account, and keeps three live lists: my chats, my requests and
+ * blocks. Screens use useChat() to read them and to run actions (connect,
+ * accept, block, …), which show a toast when they finish.
+ */
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { Snackbar, Alert } from "@mui/material";
+import {
+  chatIdFor,
+  cooldownDaysLeft,
+  otherMember,
+  toDate,
+  DAILY_REQUEST_LIMIT,
+} from "./utils";
+import { ChatContext } from "./hooks";
+import { ThemeContext } from "../../ThemeContext";
+
+const ChatScreen = lazy(() => import("./components/ChatScreen"));
+
+const env = import.meta.env;
+const FIREBASE_READY = Boolean(
+  env.VITE_FIREBASE_API_KEY &&
+    env.VITE_FIREBASE_PROJECT_ID &&
+    env.VITE_FIREBASE_APP_ID &&
+    env.VITE_FIREBASE_DATABASE_URL
+);
+
+// Sign-in and sign-out run one after another (React StrictMode mounts twice in dev).
+let sessionQueue = Promise.resolve();
+const queue = (fn) => {
+  const next = sessionQueue.then(fn, fn);
+  sessionQueue = next.catch(() => {});
+  return next;
+};
+
+const EMPTY_BLOCKS = { byMe: new Set(), me: new Set() };
+
+export function ChatProvider({ currentUser, children }) {
+  // The admin turns chat on per member (Admin → member → Controls). When it's
+  // off, chat is hidden and any Firebase session is signed out (cleanup below).
+  const { featureControls } = useContext(ThemeContext);
+  const chatAllowed = featureControls?.chat === "on";
+  const eligible = Boolean(
+    FIREBASE_READY && chatAllowed && currentUser?.username && currentUser.role !== "ADMIN"
+  );
+  const username = eligible ? String(currentUser.username).toLowerCase() : null;
+
+  const [core, setCore] = useState(null);
+  const [status, setStatus] = useState({ state: "idle", error: "" });
+  const [uid, setUid] = useState(null);
+  const [me, setMe] = useState(null);
+  const [chats, setChats] = useState(null); // null = still loading
+  const [requests, setRequests] = useState(null);
+  const [blocks, setBlocks] = useState(EMPTY_BLOCKS);
+  const [profiles, setProfiles] = useState({});
+  const [screenOpen, setScreenOpen] = useState(false);
+  const [screenLoaded, setScreenLoaded] = useState(false);
+  const [activeChatId, setActiveChatId] = useState(null);
+  const [tab, setTab] = useState("chats");
+  const [toast, setToast] = useState(null);
+
+  const notify = useCallback((message, severity = "success") => setToast({ message, severity, key: Date.now() }), []);
+
+  // ---------------------------------------------------------------- session
+  useEffect(() => {
+    if (!username) return undefined;
+    let cancelled = false;
+    const stops = [];
+    setStatus({ state: "loading", error: "" });
+
+    const onListenError = (err) => {
+      console.error("Chat listener error:", err);
+      if (!cancelled) setStatus({ state: "error", error: err?.message || "Chat lost its connection." });
+    };
+
+    queue(async () => {
+      const mod = await import("./core");
+      if (cancelled) return;
+      setCore(mod);
+      try {
+        const session = await mod.startChatSession();
+        if (cancelled) return;
+        mod.rememberProfile(session.profile);
+        setUid(session.uid);
+        setMe(session.profile);
+        stops.push(mod.listenMyChats(session.uid, setChats, onListenError));
+        stops.push(mod.listenMyRequests(session.uid, setRequests, onListenError));
+        stops.push(mod.listenBlocks(session.uid, setBlocks, onListenError));
+        setStatus({ state: "ready", error: "" });
+      } catch (err) {
+        if (cancelled) return;
+        console.warn("Chat unavailable:", err);
+        setStatus({
+          state: err instanceof mod.ChatUnavailableError ? "unavailable" : "error",
+          error: err?.message || "Couldn't start chat.",
+        });
+      }
+    }).catch(() => !cancelled && setStatus({ state: "error", error: "Couldn't load chat." }));
+
+    return () => {
+      cancelled = true;
+      stops.forEach((stop) => stop());
+      setUid(null);
+      setMe(null);
+      setChats(null);
+      setRequests(null);
+      setBlocks(EMPTY_BLOCKS);
+      setProfiles({});
+      setActiveChatId(null);
+      setScreenOpen(false);
+      // Logged out or switched account: go offline and sign out of Firebase.
+      queue(() => import("./core").then((mod) => mod.endChatSession()));
+    };
+  }, [username]);
+
+  // ---------------------------------------------------------------- profiles of people in my lists
+  const neededUids = useMemo(() => {
+    if (!uid) return [];
+    const set = new Set();
+    (chats || []).forEach((c) => set.add(otherMember(c.members, uid)));
+    (requests?.received || []).forEach((r) => set.add(r.from));
+    (requests?.sent || []).forEach((r) => set.add(r.to));
+    blocks.byMe.forEach((u) => set.add(u));
+    set.delete("");
+    return [...set].sort();
+  }, [uid, chats, requests, blocks]);
+
+  const neededKey = neededUids.join(",");
+  useEffect(() => {
+    if (!core || !neededUids.length) return;
+    let cancelled = false;
+    core.getProfiles(neededUids).then((found) => {
+      if (!cancelled) setProfiles((prev) => ({ ...prev, ...found }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // neededKey stands in for the array's contents
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [core, neededKey]);
+
+  const addProfiles = useCallback((list) => {
+    setProfiles((prev) => {
+      const next = { ...prev };
+      list.forEach((p) => {
+        if (p?.id) next[p.id] = p;
+      });
+      return next;
+    });
+  }, []);
+
+  // ---------------------------------------------------------------- derived state
+  const isBlocked = useCallback((other) => blocks.byMe.has(other) || blocks.me.has(other), [blocks]);
+
+  const visibleChats = useMemo(
+    () => (chats || []).filter((c) => !isBlocked(otherMember(c.members, uid))),
+    [chats, uid, isBlocked]
+  );
+
+  const receivedPending = useMemo(
+    () =>
+      (requests?.received || [])
+        .filter((r) => r.status === "pending" && !isBlocked(r.from))
+        .sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0)),
+    [requests, isBlocked]
+  );
+
+  const sentPending = useMemo(
+    () =>
+      (requests?.sent || [])
+        .filter((r) => r.status === "pending" && !isBlocked(r.to))
+        .sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0)),
+    [requests, isBlocked]
+  );
+
+  const totalUnread = useMemo(
+    () => visibleChats.reduce((sum, c) => sum + (Number(c.unread?.[uid]) || 0), 0),
+    [visibleChats, uid]
+  );
+
+  /** Requests I've sent today (for the 20-a-day limit). */
+  const sentToday = useMemo(() => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    return (requests?.sent || []).filter((r) => (toDate(r.createdAt) || 0) >= start).length;
+  }, [requests]);
+
+  /**
+   * The connection button for another user:
+   * blocked → hidden · message · requested · accept · cooldown (declined < 7 days ago) · connect
+   */
+  const connectionFor = useCallback(
+    (other) => {
+      if (!uid || !other || other === uid) return { state: "self" };
+      if (isBlocked(other)) return { state: "blocked" };
+      const chatId = chatIdFor(uid, other);
+      const sent = (requests?.sent || []).find((r) => r.to === other);
+      const received = (requests?.received || []).find((r) => r.from === other);
+      if ((chats || []).some((c) => c.id === chatId) || sent?.status === "accepted" || received?.status === "accepted") {
+        return { state: "message", chatId };
+      }
+      if (sent?.status === "pending") return { state: "requested" };
+      if (received?.status === "pending") return { state: "accept", request: received };
+      if (sent?.status === "declined") {
+        const daysLeft = cooldownDaysLeft(sent.updatedAt);
+        if (daysLeft > 0) return { state: "cooldown", daysLeft };
+      }
+      return { state: "connect" };
+    },
+    [uid, chats, requests, isBlocked]
+  );
+
+  // ---------------------------------------------------------------- actions
+  const run = useCallback(
+    async (fn, success) => {
+      try {
+        const result = await fn();
+        if (success) notify(success);
+        return result;
+      } catch (err) {
+        console.error(err);
+        const denied = err?.code === "permission-denied";
+        notify(denied ? "That isn't allowed right now." : err?.message || "Something went wrong.", "error");
+        return undefined;
+      }
+    },
+    [notify]
+  );
+
+  const openScreen = useCallback((nextTab) => {
+    setScreenLoaded(true);
+    setScreenOpen(true);
+    if (nextTab) setTab(nextTab);
+  }, []);
+
+  const openChat = useCallback(
+    (chatId) => {
+      setActiveChatId(chatId);
+      setTab("chats");
+      openScreen();
+    },
+    [openScreen]
+  );
+
+  const actions = useMemo(
+    () => ({
+      sendRequest: async (other, note) => {
+        if (sentToday >= DAILY_REQUEST_LIMIT) {
+          notify(`You can send up to ${DAILY_REQUEST_LIMIT} requests a day. Try again tomorrow.`, "warning");
+          return false;
+        }
+        const state = connectionFor(other).state;
+        if (state !== "connect") return false;
+        return (await run(() => core.sendRequest(uid, other, note), "Request sent")) !== undefined;
+      },
+      cancelRequest: (other) => run(() => core.cancelRequest(uid, other), "Request cancelled"),
+      acceptRequest: async (other) => {
+        const chatId = await run(() => core.acceptRequest(uid, other), "Request accepted");
+        return chatId;
+      },
+      declineRequest: (other) => run(() => core.declineRequest(uid, other), "Request declined"),
+      blockUser: async (other) => {
+        const sent = (requests?.sent || []).find((r) => r.to === other);
+        const received = (requests?.received || []).find((r) => r.from === other);
+        await run(
+          () =>
+            core.blockUser(uid, other, {
+              sentPending: sent?.status === "pending",
+              receivedPending: received?.status === "pending",
+            }),
+          "User blocked"
+        );
+        if (activeChatId === chatIdFor(uid, other)) setActiveChatId(null);
+      },
+      unblockUser: (other) => run(() => core.unblockUser(uid, other), "User unblocked"),
+      reportUser: (other, reason) => run(() => core.reportUser(uid, other, reason), "Report sent. Thank you."),
+      updateMyProfile: async (changes) => {
+        const saved = await run(() => core.updateMyProfile(uid, changes), "Profile saved");
+        if (saved) setMe((prev) => ({ ...prev, ...saved }));
+        return saved;
+      },
+    }),
+    [core, uid, run, notify, sentToday, connectionFor, requests, activeChatId]
+  );
+
+  const value = useMemo(
+    () => ({
+      eligible,
+      status,
+      core,
+      uid,
+      me,
+      chatsLoading: chats === null,
+      requestsLoading: requests === null,
+      chats: visibleChats,
+      receivedPending,
+      sentPending,
+      blockedByMe: blocks.byMe,
+      profiles,
+      addProfiles,
+      totalUnread,
+      sentToday,
+      connectionFor,
+      isBlocked,
+      actions,
+      notify,
+      screenOpen,
+      openScreen,
+      closeScreen: () => setScreenOpen(false),
+      activeChatId,
+      setActiveChatId,
+      openChat,
+      tab,
+      setTab,
+    }),
+    [
+      eligible,
+      status,
+      core,
+      uid,
+      me,
+      chats,
+      requests,
+      visibleChats,
+      receivedPending,
+      sentPending,
+      blocks,
+      profiles,
+      addProfiles,
+      totalUnread,
+      sentToday,
+      connectionFor,
+      isBlocked,
+      actions,
+      notify,
+      screenOpen,
+      openScreen,
+      activeChatId,
+      openChat,
+      tab,
+    ]
+  );
+
+  return (
+    <ChatContext.Provider value={eligible ? value : null}>
+      {children}
+      {eligible && screenLoaded && (
+        <Suspense fallback={null}>
+          <ChatScreen />
+        </Suspense>
+      )}
+      <Snackbar
+        key={toast?.key}
+        open={Boolean(toast)}
+        autoHideDuration={3000}
+        onClose={(_, reason) => reason !== "clickaway" && setToast(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ zIndex: 1600 }}
+      >
+        {toast ? (
+          <Alert
+            severity={toast.severity}
+            variant="filled"
+            onClose={() => setToast(null)}
+            sx={{ fontWeight: 600, borderRadius: 2.5 }}
+          >
+            {toast.message}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
+    </ChatContext.Provider>
+  );
+}

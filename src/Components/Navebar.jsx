@@ -15,6 +15,7 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import { useTheme } from "@mui/material/styles";
 import logo from "../assets/logo.png";
 import SettingsModal from "./SettingsModal";
+import ChatNavButton from "../features/chat/ChatNavButton";
 import { getUserAvatar, isUserPremium } from "../Services/SheetService";
 
 function Navbar({
@@ -260,6 +261,8 @@ function Navbar({
                 <AssessmentIcon sx={{ fontSize: 19 }} />
               </IconButton>
             </Tooltip>
+
+            <ChatNavButton />
 
             <Tooltip title="Settings & Profile">
               <IconButton

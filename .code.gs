@@ -47,6 +47,7 @@ const FEATURE_CONTROL_OPTIONS = {
   balanceSummary: ["user", "borrowed", "lent", "both", "off"],
   animations: ["user", "on", "off"],
   historyAndEdit: ["off", "on"],
+  chat: ["off", "on"],
 };
 // Value used when a member's stored controls have no (or an invalid) entry for a key.
 const FEATURE_CONTROL_DEFAULTS = {
@@ -54,6 +55,7 @@ const FEATURE_CONTROL_DEFAULTS = {
   balanceSummary: "user",
   animations: "user",
   historyAndEdit: "off",
+  chat: "off",
 };
 const FEATURE_CONTROLS_COL = 24;
 // New registrations start with every controlled feature switched off;
@@ -63,6 +65,7 @@ const NEW_MEMBER_FEATURE_CONTROLS = {
   balanceSummary: "off",
   animations: "off",
   historyAndEdit: "off",
+  chat: "off",
 };
 
 function parseFeatureControls_(raw) {
@@ -287,6 +290,13 @@ function doPost(e) {
       lock.waitLock(10000);
       lockAcquired = true;
       return handleAdminSetFeatureControls_(data);
+    }
+
+    // ==========================================
+    // 2.3b. CHAT: Firebase sign-in for Ash Flow members
+    // ==========================================
+    if (action === "get_chat_token") {
+      return handleGetChatToken_(data);
     }
 
     // ==========================================
@@ -2075,15 +2085,20 @@ function base64UrlEncode_(value) {
 }
 
 function getFcmAccessToken_(account) {
+  return getServiceAccessToken_(account, "https://www.googleapis.com/auth/firebase.messaging", "fcm_access_token");
+}
+
+/** OAuth access token for the Firebase service account (cached ~50 min per scope). */
+function getServiceAccessToken_(account, scope, cacheKey) {
   const cache = CacheService.getScriptCache();
-  const cached = cache.get("fcm_access_token");
+  const cached = cache.get(cacheKey);
   if (cached) return cached;
 
   const now = Math.floor(Date.now() / 1000);
   const header = base64UrlEncode_(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = base64UrlEncode_(JSON.stringify({
     iss: account.client_email,
-    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    scope: scope,
     aud: "https://oauth2.googleapis.com/token",
     iat: now,
     exp: now + 3600,
@@ -2103,7 +2118,7 @@ function getFcmAccessToken_(account) {
   if (!body.access_token) {
     throw new Error("Firebase auth failed: " + (body.error_description || body.error || res.getResponseCode()));
   }
-  cache.put("fcm_access_token", body.access_token, 3000);
+  cache.put(cacheKey, body.access_token, 3000);
   return body.access_token;
 }
 
@@ -2243,6 +2258,60 @@ function authorizeReminders() {
   return "External requests authorized (HTTP " + res.getResponseCode() + ").";
 }
 
+// ==========================================
+// CHAT: FIREBASE CUSTOM TOKENS
+// ==========================================
+// Chat runs on Firebase (free Spark plan). Instead of a second login, the app
+// asks for a Firebase "custom token" here: Apps Script signs it with the same
+// service account the reminders use, and the app signs in with
+// signInWithCustomToken(). Only approved members get one (not the admin), so
+// only Ash Flow members can use chat. No Cloud Functions needed.
+
+/** Firebase uid for an Ash Flow user: "af" + their numeric id (no "_", so chat ids can use it). */
+function chatUidFor_(user) {
+  return "af" + String(user.id).replace(/[^A-Za-z0-9]/g, "");
+}
+
+function handleGetChatToken_(data) {
+  const user = requireApprovedUser_(data.token);
+  if (!user) return json_({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired session." });
+  if (String(user.role).toUpperCase() === "ADMIN") {
+    return json_({ success: false, error: "CHAT_MEMBERS_ONLY", message: "Chat is only for member accounts." });
+  }
+  if (user.featureControls.chat !== "on") {
+    return json_({ success: false, error: "CHAT_OFF", message: "Chat is turned off for your account by the admin." });
+  }
+
+  const setup = readFirebaseServiceAccount_();
+  if (setup.error) return json_({ success: false, message: "Chat is not set up on the server yet: " + setup.error });
+  const account = setup.account;
+
+  const uid = chatUidFor_(user);
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncode_(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64UrlEncode_(JSON.stringify({
+    iss: account.client_email,
+    sub: account.client_email,
+    aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit",
+    iat: now,
+    exp: now + 3600,
+    uid: uid,
+    // Security rules require ashflow == true and use username to stop impersonation.
+    claims: { ashflow: true, username: String(user.username).toLowerCase() },
+  }));
+  const signature = base64UrlEncode_(
+    Utilities.computeRsaSha256Signature(header + "." + claims, account.private_key)
+  );
+
+  return json_({
+    success: true,
+    customToken: header + "." + claims + "." + signature,
+    uid: uid,
+    username: String(user.username).toLowerCase(),
+    name: String(user.fullName || user.username),
+  });
+}
+
 /** Run once from the Apps Script editor to start the 5-minute reminder check. */
 function installReminderTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
@@ -2282,5 +2351,70 @@ function handleAdminSetFeatureControls_(data) {
     paymentStatus: "N/A",
   });
 
-  return json_({ success: true, featureControls: controls });
+  // Chat switched on/off: lock or unlock the member's chat profile in Firestore
+  // straight away (security rules stop a disabled member at once).
+  let chatNote = "";
+  if (previous.chat !== controls.chat) {
+    try {
+      syncChatAccess_(target, controls.chat === "on");
+    } catch (err) {
+      chatNote = " Chat profile not updated: " + err.message;
+    }
+  }
+
+  return json_({ success: true, featureControls: controls, message: chatNote ? chatNote.trim() : undefined });
+}
+
+/**
+ * Marks a member's chat profile (Firestore users/{uid}) as disabled or enabled.
+ * Disabled: hidden from People, and the rules block their requests and messages.
+ * Enabled again: visible in People again if they were before.
+ * Members who never opened chat have no profile yet, so there's nothing to change.
+ */
+function syncChatAccess_(user, enabled) {
+  const setup = readFirebaseServiceAccount_();
+  if (setup.error) throw new Error(setup.error);
+  const account = setup.account;
+  const token = getServiceAccessToken_(account, "https://www.googleapis.com/auth/datastore", "firestore_access_token");
+  const docUrl =
+    "https://firestore.googleapis.com/v1/projects/" + account.project_id +
+    "/databases/(default)/documents/users/" + chatUidFor_(user);
+  const headers = { Authorization: "Bearer " + token };
+
+  const getRes = UrlFetchApp.fetch(docUrl, { headers: headers, muteHttpExceptions: true });
+  if (getRes.getResponseCode() === 404) return; // no chat profile yet
+  if (getRes.getResponseCode() >= 300) {
+    throw new Error("Firestore " + getRes.getResponseCode() + ": " + getRes.getContentText().slice(0, 200));
+  }
+  const fields = JSON.parse(getRes.getContentText()).fields || {};
+  const bool = function (name) {
+    return fields[name] && fields[name].booleanValue === true;
+  };
+
+  let update;
+  if (enabled) {
+    update = {
+      disabled: { booleanValue: false },
+      showInDirectory: { booleanValue: fields.visibleBeforeDisable ? bool("visibleBeforeDisable") : bool("showInDirectory") },
+    };
+  } else {
+    if (bool("disabled")) return; // already off
+    update = {
+      disabled: { booleanValue: true },
+      visibleBeforeDisable: { booleanValue: bool("showInDirectory") },
+      showInDirectory: { booleanValue: false },
+    };
+  }
+
+  const mask = Object.keys(update).map(function (k) { return "updateMask.fieldPaths=" + k; }).join("&");
+  const patchRes = UrlFetchApp.fetch(docUrl + "?" + mask + "&currentDocument.exists=true", {
+    method: "patch",
+    contentType: "application/json",
+    headers: headers,
+    payload: JSON.stringify({ fields: update }),
+    muteHttpExceptions: true,
+  });
+  if (patchRes.getResponseCode() >= 300) {
+    throw new Error("Firestore " + patchRes.getResponseCode() + ": " + patchRes.getContentText().slice(0, 200));
+  }
 }

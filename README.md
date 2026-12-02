@@ -21,6 +21,7 @@ The project runs natively as a responsive web application and is packaged for mo
 6. [Getting Started & Local Setup](#getting-started--local-setup)
 7. [Google Apps Script Backend Deployment](#google-apps-script-backend-deployment)
 8. [Building for Android (Capacitor) & Desktop (Electron)](#building-for-android-capacitor--desktop-electron)
+9. [Private Chat (Firebase, free plan)](#private-chat-firebase-free-plan)
 
 ---
 
@@ -301,6 +302,76 @@ npm run electron
 # Package for desktop distribution
 npm run pack
 ```
+
+---
+
+## Private Chat (Firebase, free plan)
+
+Members can find each other, send a connection request, and chat one-to-one once the other person accepts. Chat is text-only. It runs on Firebase's free **Spark** plan: no credit card, no Cloud Functions and no Cloud Storage.
+
+**Who can use it:** approved members whose admin has turned **Chat → Allowed** for them (Admin → member → **Controls**). Chat is off by default for every member, and the admin account doesn't use chat. Turning it off hides the member's Chat button, signs them out of chat and hides them from People. The Apps Script also marks their chat profile `disabled`, so the security rules block their requests and messages right away.
+
+**How sign-in works:** there is no second login. After a member logs in to Ash Flow, the app asks the Apps Script for a Firebase *custom token* (`get_chat_token`). The Apps Script signs it with the same service-account key the daily reminder already uses. The app then signs in to Firebase with `signInWithCustomToken`, and every security rule checks the token's `ashflow` claim. Anyone without an Ash Flow member account has no way to get in.
+
+### What's where
+
+| Path | What it does |
+|---|---|
+| `src/firebase.js` | Sets up the Firebase app, Auth, Firestore and Realtime Database (loaded only when chat starts) |
+| `src/features/chat/session.js` | Firebase sign-in with the Ash Flow account; creates/updates the chat profile |
+| `src/features/chat/api.js` | All Firestore reads and writes (requests, chats, messages, blocks, directory) |
+| `src/features/chat/presence.js` | Online status and "typing…" in the Realtime Database |
+| `src/features/chat/ChatProvider.jsx` | Shared chat state, live listeners, toasts |
+| `src/features/chat/components/` | The chat window, chat list, conversation, people directory, requests and dialogs |
+| `firestore.rules`, `firestore.indexes.json`, `database.rules.json` | Server-side security rules and indexes |
+| `firebase.json` | Tells the Firebase CLI where those files are |
+
+Firestore data: `users/{uid}` (profile), `users/{uid}/blocked/{otherUid}`, `requests/{from_to}`, `chats/{uidA_uidB}`, `chats/{chatId}/messages/{id}`, and `reports/{id}` (write-only; read them in the console). A chat uid is `af` + the Ash Flow user id.
+
+### Firebase setup (one time)
+
+Use the same Firebase project as the daily reminder (`ash-flow-29866`), on the Spark plan.
+
+1. **Authentication:** Firebase console → Build → **Authentication** → **Get started**. You don't need to enable any sign-in providers; custom tokens work without them. Leave the other providers off so nobody can sign in another way.
+2. **Firestore:** Build → **Firestore Database** → **Create database** → *Production mode*. Pick a nearby location (for example `asia-south1`, Mumbai). The location can't be changed later.
+3. **Realtime Database:** Build → **Realtime Database** → **Create database** → *Locked mode*. Copy the URL shown at the top of the Data tab (for example `https://ash-flow-29866-default-rtdb.asia-southeast1.firebasedatabase.app`). It goes in `VITE_FIREBASE_DATABASE_URL`.
+4. **Deploy the rules and indexes** with the Firebase CLI, from the project folder:
+   ```bash
+   npm install -g firebase-tools
+   firebase login
+   firebase use --add            # pick ash-flow-29866
+   firebase deploy --only firestore:rules,firestore:indexes,database
+   ```
+   Indexes take a few minutes to build. Until they finish, the chat list and people search show an error.
+5. **Apps Script:** paste the updated `.code.gs` into the Apps Script editor, save, then **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. Keep the same deployment so the URL doesn't change. Script Properties must already contain `FIREBASE_SERVICE_ACCOUNT` (set up for the daily reminder), and it must come from this same Firebase project.
+6. **Environment variables:** copy `.env.example` to `.env` (or `.env.local`) and fill it in. Chat needs `VITE_FIREBASE_DATABASE_URL` in addition to the Firebase values the reminder already uses.
+7. **Android app:** run `npm run cap:sync` and rebuild, or the APK keeps the old code.
+
+### Environment variables on Vercel
+
+1. Vercel → your project → **Settings → Environment Variables**.
+2. Add every `VITE_FIREBASE_*` variable from `.env.example` (at least `VITE_FIREBASE_DATABASE_URL`, which is new), for **Production** and **Preview**.
+3. **Redeploy:** Deployments → ⋯ on the latest one → *Redeploy*. Vite bakes these values in at build time, so a redeploy is required.
+
+If any Firebase value is missing, the Chat button stays hidden and the rest of Ash Flow works as before.
+
+### Testing with two accounts
+
+1. Make sure two **member** accounts exist and are approved (A and B), and as admin set **Controls → Chat → Allowed** for both.
+2. Log in as A in a normal browser window, and as B in a private window (or on your phone). Each one opens Ash Flow once, which creates their chat profile.
+3. **A:** Chat (💬 in the navbar) → **People** → find B → **Connect** → add a note → **Send request**. The button changes to *Requested*.
+4. **B:** the Chat button shows a red dot. Open Chat → the request is pinned at the top of **Chats** (and listed under **Requests**) → **Accept**. The conversation opens with "You're now connected".
+5. Send messages both ways. Each side should see the other's messages instantly, "*Name* is typing…", the green online dot, unread counts on the navbar and chat list, and **Seen** under the last message once the other person has read it.
+6. **B:** ⋮ → **Block** → confirm. B disappears from A's chat list and People, and A can no longer send B messages or requests. B can unblock from their chat profile (avatar at the top of the chat window).
+
+### Staying inside the free limits
+
+Spark allows about 50K Firestore reads and 20K writes a day, and 100 simultaneous Realtime Database connections. Chat is built to stay well inside that:
+- A conversation loads its latest 30 messages, and older ones 30 at a time when you scroll up.
+- The people list loads 20 at a time, and search waits 300 ms after you stop typing.
+- Every live listener stops when you leave a screen.
+- Online status and typing use the Realtime Database instead of Firestore.
+- Each member can send 20 requests a day.
 
 ---
 

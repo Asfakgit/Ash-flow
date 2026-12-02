@@ -152,14 +152,15 @@ export const setAuthUser = (user) => {
 };
 
 // Settings the admin has taken over for this member. "user" = member decides.
-// historyAndEdit (audit history + editing transactions) is an admin-only switch that stays "off" until granted.
+// historyAndEdit (audit history + editing transactions) and chat are admin-only switches that stay "off" until granted.
 export const DEFAULT_FEATURE_CONTROLS = {
   reminder: "user",
   balanceSummary: "user",
   animations: "user",
   historyAndEdit: "off",
+  chat: "off",
 };
-const ON_OFF_CONTROLS = ["historyAndEdit"];
+const ON_OFF_CONTROLS = ["historyAndEdit", "chat"];
 
 // How many features are switched off for this member.
 export const countControlled = (controls) =>

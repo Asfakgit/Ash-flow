@@ -18,6 +18,7 @@ import CustomDialog from "./Components/CustomDialog";
 import ReportsModal from "./Components/ReportsModal";
 import AdminUserModal from "./Components/AdminUserModal";
 import DaySummaryDialog from "./Components/DaySummaryDialog";
+import { ChatProvider } from "./features/chat/ChatProvider";
 import { MotionStyles, DashboardHero, WelcomeSplash } from "./Components/FinanceAnimations";
 import { ThemeContext } from "./ThemeContext";
 
@@ -360,7 +361,7 @@ function App() {
   }
 
   return (
-    <>
+    <ChatProvider currentUser={currentUser}>
       <CssBaseline />
       <MotionStyles />
       <Box
@@ -506,7 +507,7 @@ function App() {
           onClose={() => setDaySummaryDate(null)}
         />
       </Box>
-    </>
+    </ChatProvider>
   );
 }
 
