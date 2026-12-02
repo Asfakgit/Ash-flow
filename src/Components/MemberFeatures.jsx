@@ -172,9 +172,20 @@ export default function MemberFeatures({ featureControls, username }) {
           <ChevronRightRoundedIcon sx={{ fontSize: 20, color: theme.palette.text.secondary }} />
         </Box>
 
-        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 0.6, mt: 0.9, fontSize: "5px" }}>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+            gap: 0.6,
+            mt: 0.9,
+            fontSize: { xs: "4px", sm: "5px" },
+          }}
+        >
           {items.map((f) => (
-            <Box key={f.key} sx={{ position: "relative", pointerEvents: "none" }}>
+            <Box
+              key={f.key}
+              sx={{ position: "relative", pointerEvents: "none", minWidth: 0, overflow: "hidden", borderRadius: "0.9em" }}
+            >
               <FeatureArt featureKey={f.key} />
               {f.status === "locked" && (
                 <Box

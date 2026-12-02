@@ -496,17 +496,36 @@ function PersonBalance({
       {(() => {
         const dark = theme.palette.mode === "dark";
         const cards = [];
-        if ((balanceBanner === "borrowed" || balanceBanner === "both") && owedSummary.total > 0.005) {
-          cards.push({ key: "owe", color: OWE_RED, label: "You owe", summary: owedSummary, alert: true, sub: "Pay first" });
+        // The chosen card always shows; with nothing outstanding it shows a calm "all clear" state.
+        if (balanceBanner === "borrowed" || balanceBanner === "both") {
+          const owes = owedSummary.total > 0.005;
+          cards.push({
+            key: "owe",
+            color: owes ? OWE_RED : GET_GREEN,
+            label: owes ? "You owe" : "You owe nothing",
+            summary: owedSummary,
+            alert: owes,
+            clear: !owes,
+            sub: "Pay first",
+          });
         }
-        if ((balanceBanner === "lent" || balanceBanner === "both") && lentSummary.total > 0.005) {
-          cards.push({ key: "get", color: GET_GREEN, label: "To get back", summary: lentSummary, alert: false, sub: null });
+        if (balanceBanner === "lent" || balanceBanner === "both") {
+          const due = lentSummary.total > 0.005;
+          cards.push({
+            key: "get",
+            color: GET_GREEN,
+            label: due ? "To get back" : "Nothing to get back",
+            summary: lentSummary,
+            alert: false,
+            clear: !due,
+            sub: null,
+          });
         }
         if (!cards.length) return null;
 
         return (
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.8, mb: { xs: 1, sm: 1.3 } }}>
-            {cards.map(({ key, color, label, summary, alert, sub }) => (
+            {cards.map(({ key, color, label, summary, alert, clear, sub }) => (
               <Box
                 key={key}
                 role="status"
@@ -545,7 +564,9 @@ function PersonBalance({
                     }),
                   }}
                 >
-                  {alert ? (
+                  {clear ? (
+                    <CheckCircleOutlineIcon sx={{ fontSize: 15 }} />
+                  ) : alert ? (
                     <WarningAmberRoundedIcon sx={{ fontSize: 15 }} />
                   ) : (
                     <ArrowDownwardRoundedIcon sx={{ fontSize: 15 }} />
@@ -564,7 +585,7 @@ function PersonBalance({
                       whiteSpace: "nowrap",
                     }}
                   >
-                    {label} · {summary.count} {summary.count === 1 ? "person" : "people"}
+                    {clear ? label : `${label} · ${summary.count} ${summary.count === 1 ? "person" : "people"}`}
                   </Typography>
                   <Typography
                     sx={{

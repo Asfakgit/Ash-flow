@@ -893,14 +893,14 @@ export function ReportsScene({ lentShare = 0, borrowedShare = 0 }) {
 /* Settings → Google Sheets Sync: data flows phone → cloud; streams    */
 /* while syncing, tick when synced, shake when it failed.              */
 /*   state: 'idle' | 'syncing' | 'done' | 'failed'                     */
-export function SyncCloud({ state = 'idle' }) {
+export function SyncCloud({ state = 'idle', scale = 1 }) {
   const blue = '#0A84FF';
   const red = '#FF453A';
   const dur = state === 'syncing' ? 0.75 : 1.8;
   const tone = state === 'failed' ? red : blue;
   return (
     <span className={`af af-sync af-sync-${state}`} aria-hidden="true">
-      <svg width="46" height="30" viewBox="0 0 46 30" focusable="false">
+      <svg width={46 * scale} height={30 * scale} viewBox="0 0 46 30" focusable="false">
         <rect x="2" y="9" width="12" height="19" rx="2.6" fill={alpha(blue, 0.12)} stroke={blue} strokeWidth="1.5" />
         <line x1="6.5" y1="25" x2="9.5" y2="25" stroke={blue} strokeWidth="1.3" strokeLinecap="round" />
         <g className="af-sync-cloud">

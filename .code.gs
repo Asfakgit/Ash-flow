@@ -2234,6 +2234,15 @@ function sendDueReminders() {
   }
 }
 
+/**
+ * Run once from the Apps Script editor to grant the "external request"
+ * permission (UrlFetchApp) needed to send push reminders through Firebase.
+ */
+function authorizeReminders() {
+  const res = UrlFetchApp.fetch("https://oauth2.googleapis.com/token", { muteHttpExceptions: true });
+  return "External requests authorized (HTTP " + res.getResponseCode() + ").";
+}
+
 /** Run once from the Apps Script editor to start the 5-minute reminder check. */
 function installReminderTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {

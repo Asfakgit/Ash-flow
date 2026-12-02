@@ -322,15 +322,28 @@ const capitalize = (name) =>
 export const formatRupees = (n) =>
   `₹${Math.round(Math.abs(Number(n) || 0)).toLocaleString("en-IN")}`;
 
-export const buildTodaySummary = (transactions = getCachedTransactions(), now = new Date()) => {
-  const todayKey = formatDateDisplay(now);
+export const buildTodaySummary = (transactions = getCachedTransactions(), now = new Date()) =>
+  buildDaySummary(transactions, formatDateDisplay(now));
+
+const TYPE_LABELS = {
+  lent: "Lent",
+  borrowed: "Borrowed",
+  "partial payment": "Partial payment",
+};
+
+/**
+ * Activity on one day (dayKey = "dd/mm/yyyy") plus the current totals.
+ * `today.entries` lists that day's transactions, newest first.
+ */
+export const buildDaySummary = (transactions = getCachedTransactions(), dayKey = formatDateDisplay(new Date())) => {
+  const todayKey = dayKey;
   const rows = [...getDataRows(transactions)].sort(
     (a, b) => (Number(getRowVal(a, 0, "id", 0)) || 0) - (Number(getRowVal(b, 0, "id", 0)) || 0)
   );
 
   const balance = {};
   const closed = {};
-  const today = { lent: 0, borrowed: 0, received: 0, paid: 0, lentTo: [], borrowedFrom: [], count: 0 };
+  const today = { lent: 0, borrowed: 0, received: 0, paid: 0, lentTo: [], borrowedFrom: [], count: 0, entries: [] };
 
   rows.forEach((row) => {
     const rawPerson = getRowVal(row, 1, "person", "");
@@ -380,7 +393,17 @@ export const buildTodaySummary = (transactions = getCachedTransactions(), now = 
       }
       closed[person] = false;
     }
-    if (isToday) today.count += 1;
+    if (isToday) {
+      today.count += 1;
+      today.entries.unshift({
+        id: getRowVal(row, 0, "id", today.count),
+        person,
+        amount,
+        type: type.includes("settled") ? "settled" : type,
+        label: type.includes("settled") ? "Settled" : TYPE_LABELS[type] || capitalize(type),
+        method: getRowVal(row, 6, "method", getRowVal(row, 6, "paymentMethod", "")) || "",
+      });
+    }
   });
 
   let toGet = 0;
@@ -410,7 +433,7 @@ export const formatReminderMessage = (summary, now = new Date()) => {
   }
   lines.push(`To get back ${formatRupees(summary.totals.toGet)} · You owe ${formatRupees(summary.totals.toPay)}`);
   const day = now.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  return { title: `Today's summary · ${day}`, body: lines.join("\n") };
+  return { title: `Today's summary · ${day}`, body: lines.join("\n"), date: summary.date };
 };
 
 const showLocalNotification = async (message) => {
@@ -425,6 +448,7 @@ const showLocalNotification = async (message) => {
     n.onclick = () => {
       window.focus();
       n.close();
+      openDaySummary(message.date);
     };
     return true;
   } catch {
@@ -484,7 +508,7 @@ export const listenForForegroundPush = (onMessage) => {
   let stopped = false;
   import("@capacitor/push-notifications").then(({ PushNotifications }) => {
     PushNotifications.addListener("pushNotificationReceived", (n) => {
-      onMessage({ title: n.title || "Ash Flow", body: n.body || "" });
+      onMessage({ title: n.title || "Ash Flow", body: n.body || "", data: n.data || {} });
     }).then((h) => {
       if (stopped) h.remove();
       else handle = h;
@@ -494,4 +518,79 @@ export const listenForForegroundPush = (onMessage) => {
     stopped = true;
     if (handle) handle.remove();
   };
+};
+
+// ---------- Opening the day-summary popup from a notification tap ----------
+
+const OPEN_SUMMARY_EVENT = "ashflow_open_day_summary";
+const SUMMARY_URL_PARAM = "daySummary";
+
+const normalizeDayKey = (date) => {
+  const key = date ? formatDateDisplay(date) : "";
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(key) ? key : formatDateDisplay(new Date());
+};
+
+/** Opens the day-summary popup (dayKey "dd/mm/yyyy"; defaults to today). */
+export const openDaySummary = (date) => {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(OPEN_SUMMARY_EVENT, { detail: { date: normalizeDayKey(date) } }));
+};
+
+/**
+ * Calls onOpen(dayKey) whenever a reminder notification is tapped:
+ * Android/iOS push taps, web push clicks (service worker), in-app notifications,
+ * and a ?daySummary= link the service worker opens when no tab was open.
+ */
+export const listenForSummaryOpen = (onOpen) => {
+  if (typeof window === "undefined") return () => {};
+  const cleanups = [];
+
+  const onEvent = (e) => onOpen(e.detail?.date || normalizeDayKey());
+  window.addEventListener(OPEN_SUMMARY_EVENT, onEvent);
+  cleanups.push(() => window.removeEventListener(OPEN_SUMMARY_EVENT, onEvent));
+
+  // Opened from a web push click while no tab was open.
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has(SUMMARY_URL_PARAM)) {
+      const date = url.searchParams.get(SUMMARY_URL_PARAM);
+      url.searchParams.delete(SUMMARY_URL_PARAM);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      onOpen(normalizeDayKey(date));
+    }
+  } catch {
+    // ignore malformed URLs
+  }
+
+  // Web push click while a tab is open.
+  if ("serviceWorker" in navigator) {
+    const onSwMessage = (e) => {
+      if (e.data?.type === "open_day_summary") onOpen(normalizeDayKey(e.data.date));
+    };
+    navigator.serviceWorker.addEventListener("message", onSwMessage);
+    cleanups.push(() => navigator.serviceWorker.removeEventListener("message", onSwMessage));
+  }
+
+  // Android/iOS: tapping the system notification (also after a cold start).
+  const platform = getReminderPlatform();
+  if ((platform === "android" || platform === "ios") && firebaseNativeConfigured()) {
+    let handle;
+    let stopped = false;
+    import("@capacitor/push-notifications").then(({ PushNotifications }) => {
+      PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
+        const data = action?.notification?.data || {};
+        if (data.type && data.type !== "daily_reminder") return;
+        onOpen(normalizeDayKey(data.date));
+      }).then((h) => {
+        if (stopped) h.remove();
+        else handle = h;
+      });
+    });
+    cleanups.push(() => {
+      stopped = true;
+      if (handle) handle.remove();
+    });
+  }
+
+  return () => cleanups.forEach((fn) => fn());
 };

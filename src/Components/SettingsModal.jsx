@@ -609,9 +609,11 @@ export default function SettingsModal({
                   border: "none",
                   borderRadius: "10px !important",
                   py: 1,
-                  px: 1,
+                  px: { xs: 0.5, sm: 1 },
+                  minWidth: 0,
                   fontWeight: 700,
-                  fontSize: "0.8rem",
+                  fontSize: { xs: "0.74rem", sm: "0.8rem" },
+                  whiteSpace: "nowrap",
                   textTransform: "none",
                   color: theme.palette.text.secondary,
                   transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
@@ -797,15 +799,17 @@ export default function SettingsModal({
           >
             <Box
               sx={{
-                px: 2,
-                py: 1.4,
+                px: 1.5,
+                py: 0.8,
+                gap: 1,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
               }}
             >
-              <Box display="flex" alignItems="center" gap={1.2}>
+              <Box display="flex" alignItems="center" gap={0.9} sx={{ minWidth: 0 }}>
                 <SyncCloud
+                  scale={0.75}
                   state={
                     syncLoading
                       ? "syncing"
@@ -816,19 +820,22 @@ export default function SettingsModal({
                       : "idle"
                   }
                 />
-                <Box>
+                <Box sx={{ minWidth: 0 }}>
                   <Typography
                     variant="body2"
                     fontWeight="600"
-                    sx={{ fontSize: "0.88rem" }}
+                    sx={{ fontSize: "0.8rem", lineHeight: 1.25 }}
                   >
                     Google Sheets Sync
                   </Typography>
                   <Typography
                     variant="caption"
+                    noWrap
                     sx={{
+                      display: "block",
                       color: theme.palette.text.secondary,
-                      fontSize: "0.72rem",
+                      fontSize: "0.66rem",
+                      lineHeight: 1.3,
                     }}
                   >
                     Tab: {userObj?.sheetName || "transactions"} • {cachedCount}{" "}
@@ -844,11 +851,13 @@ export default function SettingsModal({
                 disabled={syncLoading}
                 sx={{
                   fontWeight: 700,
-                  fontSize: "0.75rem",
-                  borderRadius: "16px",
+                  fontSize: "0.7rem",
+                  borderRadius: "14px",
                   textTransform: "none",
-                  px: 1.4,
-                  py: 0.3,
+                  flexShrink: 0,
+                  minWidth: 0,
+                  px: 1.1,
+                  py: 0.15,
                   borderColor: theme.palette.divider,
                   color:
                     syncStatus === "Synced!"

@@ -27,11 +27,16 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const appUrl = self.registration.scope;
+  const date = (event.notification.data && event.notification.data.date) || "";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       const open = clients.find((c) => c.url.startsWith(appUrl));
-      if (open) return open.focus();
-      return self.clients.openWindow(appUrl);
+      if (open) {
+        // The open tab shows that day's summary popup.
+        open.postMessage({ type: "open_day_summary", date });
+        return open.focus();
+      }
+      return self.clients.openWindow(appUrl + "?daySummary=" + encodeURIComponent(date));
     })
   );
 });

@@ -17,6 +17,7 @@ import PersonBalance from "./Components/PersonBalance";
 import CustomDialog from "./Components/CustomDialog";
 import ReportsModal from "./Components/ReportsModal";
 import AdminUserModal from "./Components/AdminUserModal";
+import DaySummaryDialog from "./Components/DaySummaryDialog";
 import { MotionStyles, DashboardHero, WelcomeSplash } from "./Components/FinanceAnimations";
 import { ThemeContext } from "./ThemeContext";
 
@@ -26,6 +27,7 @@ import {
   registerThisDevice,
   startLocalReminderLoop,
   listenForForegroundPush,
+  listenForSummaryOpen,
 } from "./Services/ReminderService";
 import {
   getAuthUser,
@@ -95,6 +97,8 @@ function App() {
   const hideSplash = useCallback(() => setShowSplash(false), []);
   const { transactions, setTransactions, loading: transactionsLoading } = useTransactions(refresh);
   const [reportsOpen, setReportsOpen] = useState(false);
+  // Day-summary popup from a reminder tap: null = closed, "" = today, else "dd/mm/yyyy".
+  const [daySummaryDate, setDaySummaryDate] = useState(null);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalDefaults, setAddModalDefaults] = useState({ person: "", type: "Lent" });
@@ -299,20 +303,14 @@ function App() {
       if (reminder.enabled && !reminder.adminDisabled) registerThisDevice({ prompt: false });
     });
     const stopLoop = startLocalReminderLoop();
-    const stopPush = listenForForegroundPush(({ title, body }) =>
-      setNotification({
-        open: true,
-        type: "info",
-        title,
-        message: body,
-        confirmText: "OK",
-        cancelText: "Close",
-        onConfirm: null,
-      })
-    );
+    // A reminder arriving while the app is open goes straight to the summary popup.
+    const stopPush = listenForForegroundPush(({ data }) => setDaySummaryDate(data?.date || ""));
+    // Tapping a reminder notification opens the summary popup for that day.
+    const stopOpen = listenForSummaryOpen((date) => setDaySummaryDate(date));
     return () => {
       stopLoop();
       stopPush();
+      stopOpen();
     };
   }, [isAuthenticated, userRole]);
 
@@ -498,6 +496,14 @@ function App() {
           onClose={() => setReportsOpen(false)}
           transactions={transactions}
           currentUser={currentUser}
+        />
+
+        <DaySummaryDialog
+          open={daySummaryDate !== null}
+          date={daySummaryDate || undefined}
+          transactions={transactions}
+          loading={transactionsLoading}
+          onClose={() => setDaySummaryDate(null)}
         />
       </Box>
     </>
