@@ -13,7 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { useChat } from "../hooks";
+import { useChat, usePresence } from "../hooks";
 import ChatAvatar from "./ChatAvatar";
 import { MAX_NOTE_LENGTH, DAILY_REQUEST_LIMIT } from "../utils";
 
@@ -44,6 +44,7 @@ function ConnectForm({ profile, onClose }) {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const left = DAILY_REQUEST_LIMIT - chat.sentToday;
+  const online = usePresence(profile.id)?.state === "online";
 
   const send = async () => {
     setSending(true);
@@ -79,6 +80,11 @@ function ConnectForm({ profile, onClose }) {
           helperText={`${note.length}/${MAX_NOTE_LENGTH}`}
           FormHelperTextProps={{ sx: { textAlign: "right", mr: 0 } }}
         />
+        {!online && (
+          <Typography variant="body2" sx={{ color: "text.secondary", fontSize: "0.8rem", mt: 1 }}>
+            {profile.name?.split(" ")[0] || "They"} isn't online right now. They'll see your request the next time they open Ash Flow.
+          </Typography>
+        )}
         <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
           {left > 0 ? `${left} of ${DAILY_REQUEST_LIMIT} requests left today.` : "You've used today's requests."}
         </Typography>

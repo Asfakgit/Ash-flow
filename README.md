@@ -333,6 +333,8 @@ Turning it back on reverses all three.
 | `firestore.rules`, `firestore.indexes.json`, `database.rules.json` | Server-side security rules and indexes |
 | `firebase.json` | Tells the Firebase CLI where those files are |
 
+**Every allowed member is listed in People**, even before they open the app. When the admin sets Chat → Allowed, the Apps Script creates their chat profile. Run `syncAllChatProfiles` once from the Apps Script editor to create profiles for members who were allowed before this existed. Requests sent to someone offline wait for them, and messages are delivered whenever they next open Ash Flow.
+
 Firestore data: `users/{uid}` (profile), `users/{uid}/blocked/{otherUid}`, `requests/{from_to}`, `chats/{uidA_uidB}` + `messages` (private chats), `groups/{groupId}` + `messages` (group chats), and `reports/{id}` (write-only; read them in the console). A chat uid is `af` + the Ash Flow user id. Private chat ids contain `_`; group ids never do.
 
 ### Group chats

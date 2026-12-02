@@ -2340,6 +2340,69 @@ function setFirebaseAccountDisabled_(account, uid, disabled) {
   }
 }
 
+/**
+ * Creates users/{uid} for a member who hasn't opened chat yet, in the same shape
+ * the app writes (see src/features/chat/session.js). The app fills in the rest
+ * (smaller photo, lastSeen) the first time they open Ash Flow.
+ */
+function createChatProfile_(account, headers, user) {
+  const name = String(user.fullName || user.username || "Ash Flow user").trim().slice(0, 60);
+  const avatar = String(user.avatar || "");
+  const now = new Date().toISOString();
+  const fields = {
+    name: { stringValue: name },
+    nameLower: { stringValue: name.toLowerCase() },
+    username: { stringValue: String(user.username).toLowerCase() },
+    // The rules allow photos up to 40,000 characters; larger ones are added by the app later.
+    avatarUrl: { stringValue: avatar.indexOf("data:image") === 0 && avatar.length <= 40000 ? avatar : "" },
+    headline: { stringValue: "" },
+    skills: { arrayValue: {} },
+    showInDirectory: { booleanValue: true },
+    createdAt: { timestampValue: now },
+  };
+  const res = UrlFetchApp.fetch(
+    "https://firestore.googleapis.com/v1/projects/" + account.project_id +
+      "/databases/(default)/documents/users?documentId=" + encodeURIComponent(chatUidFor_(user)),
+    {
+      method: "post",
+      contentType: "application/json",
+      headers: headers,
+      payload: JSON.stringify({ fields: fields }),
+      muteHttpExceptions: true,
+    }
+  );
+  const code = res.getResponseCode();
+  if (code >= 300 && code !== 409) { // 409 = created meanwhile by the app
+    throw new Error("Firestore " + code + ": " + res.getContentText().slice(0, 200));
+  }
+}
+
+/**
+ * Run once from the Apps Script editor (and again any time): makes sure every
+ * approved member with Chat → Allowed has a chat profile, so they all appear in
+ * People even if they've never opened the app. Results are in the Execution log.
+ */
+function syncAllChatProfiles() {
+  const rows = getUsersSheet_().getDataRange().getValues();
+  let done = 0;
+  const failed = [];
+  for (let i = 1; i < rows.length; i++) {
+    const user = findUserByUsername_(rows[i][1]);
+    if (!user || String(user.role).toUpperCase() === "ADMIN") continue;
+    if (user.status !== "APPROVED" || user.featureControls.chat !== "on") continue;
+    try {
+      syncChatAccess_(user, true);
+      done += 1;
+    } catch (err) {
+      failed.push(user.username + ": " + err.message);
+    }
+  }
+  const msg = "Chat profiles ready for " + done + " member(s)." +
+    (failed.length ? " Failed: " + failed.join(" | ") : "");
+  Logger.log(msg);
+  return msg;
+}
+
 /** Chat side effect of an account status change; never blocks the status change itself. */
 function syncChatAfterStatusChange_(user, approved) {
   if (!user || !user.featureControls || user.featureControls.chat !== "on") return "";
@@ -2424,7 +2487,12 @@ function syncChatAccess_(user, enabled) {
   const headers = { Authorization: "Bearer " + token };
 
   const getRes = UrlFetchApp.fetch(docUrl, { headers: headers, muteHttpExceptions: true });
-  if (getRes.getResponseCode() === 404) return; // no chat profile yet
+  if (getRes.getResponseCode() === 404) {
+    // Never opened chat: create their profile now so they show up in People
+    // straight away (others can send them a request while they're offline).
+    if (enabled) createChatProfile_(account, headers, user);
+    return;
+  }
   if (getRes.getResponseCode() >= 300) {
     throw new Error("Firestore " + getRes.getResponseCode() + ": " + getRes.getContentText().slice(0, 200));
   }

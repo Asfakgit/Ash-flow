@@ -85,6 +85,32 @@ export function ChatProvider({ currentUser, children }) {
       if (!cancelled) setStatus({ state: "error", error: err?.message || "Chat lost its connection." });
     };
 
+    // A Firestore index that is still being built (right after the rules are
+    // deployed) shouldn't take chat down: show an empty list for now and retry.
+    const indexBuilding = (err) =>
+      err?.code === "failed-precondition" && /index/i.test(err?.message || "");
+    const listenWithRetry = (start, setData, label) => {
+      let stop = () => {};
+      let timer = null;
+      const subscribe = () => {
+        stop = start(setData, (err) => {
+          if (cancelled) return;
+          if (indexBuilding(err)) {
+            console.warn(`Chat: ${label} index is still building, retrying in 30 s.`);
+            setData((prev) => prev ?? []);
+            timer = setTimeout(subscribe, 30000);
+            return;
+          }
+          onListenError(err);
+        });
+      };
+      subscribe();
+      return () => {
+        clearTimeout(timer);
+        stop();
+      };
+    };
+
     queue(async () => {
       const mod = await import("./core");
       if (cancelled) return;
@@ -95,8 +121,8 @@ export function ChatProvider({ currentUser, children }) {
         mod.rememberProfile(session.profile);
         setUid(session.uid);
         setMe(session.profile);
-        stops.push(mod.listenMyChats(session.uid, setChats, onListenError));
-        stops.push(mod.listenMyGroups(session.uid, setGroups, onListenError));
+        stops.push(listenWithRetry((cb, onErr) => mod.listenMyChats(session.uid, cb, onErr), setChats, "chats"));
+        stops.push(listenWithRetry((cb, onErr) => mod.listenMyGroups(session.uid, cb, onErr), setGroups, "groups"));
         stops.push(mod.listenMyRequests(session.uid, setRequests, onListenError));
         stops.push(mod.listenBlocks(session.uid, setBlocks, onListenError));
         setStatus({ state: "ready", error: "" });

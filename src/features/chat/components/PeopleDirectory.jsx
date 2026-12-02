@@ -150,7 +150,7 @@ export default function PeopleDirectory({ search = "", onConnect, onViewProfile 
           <Typography sx={{ fontWeight: 700 }}>{term ? "No users match that name" : "No one else is here yet"}</Typography>
           {!term && (
             <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
-              Members appear here after they open Ash Flow.
+              Members appear here once the admin allows chat for them.
             </Typography>
           )}
         </Box>
