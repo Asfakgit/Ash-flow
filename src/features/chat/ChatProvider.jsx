@@ -25,15 +25,12 @@ import {
 } from "./utils";
 import { ChatContext } from "./hooks";
 import { ThemeContext } from "../../ThemeContext";
+import { firebaseConfig } from "../../firebaseConfig";
 
 const ChatScreen = lazy(() => import("./components/ChatScreen"));
 
-const env = import.meta.env;
 const FIREBASE_READY = Boolean(
-  env.VITE_FIREBASE_API_KEY &&
-    env.VITE_FIREBASE_PROJECT_ID &&
-    env.VITE_FIREBASE_APP_ID &&
-    env.VITE_FIREBASE_DATABASE_URL
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId && firebaseConfig.databaseURL
 );
 
 // Sign-in and sign-out run one after another (React StrictMode mounts twice in dev).
@@ -304,14 +301,19 @@ export function ChatProvider({ currentUser, children }) {
 
   const actions = useMemo(
     () => ({
-      sendRequest: async (other, note) => {
+      sendRequest: async (other, note, { quiet = false } = {}) => {
         if (sentToday >= DAILY_REQUEST_LIMIT) {
           notify(`You can send up to ${DAILY_REQUEST_LIMIT} requests a day. Try again tomorrow.`, "warning");
           return false;
         }
         const state = connectionFor(other).state;
         if (state !== "connect") return false;
-        return (await run(() => core.sendRequest(uid, other, note), "Request sent")) !== undefined;
+        // run() returns undefined on failure; the request write itself returns nothing.
+        const done = await run(async () => {
+          await core.sendRequest(uid, other, note);
+          return true;
+        }, quiet ? null : "Request sent");
+        return done === true;
       },
       cancelRequest: (other) => run(() => core.cancelRequest(uid, other), "Request cancelled"),
       acceptRequest: async (other) => {

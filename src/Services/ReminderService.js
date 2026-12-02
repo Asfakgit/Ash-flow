@@ -3,6 +3,7 @@
 // Firebase push (the desktop app, or a browser when Firebase isn't configured)
 // show the reminder themselves while the app is open.
 import { Capacitor } from "@capacitor/core";
+import { firebaseConfig, firebaseVapidKey } from "../firebaseConfig";
 import {
   sendSheetPost,
   getAuthToken,
@@ -20,16 +21,9 @@ const LOCAL_FIRED_KEY_PREFIX = "ashflow_reminder_fired_";
 const SEND_WINDOW_MINUTES = 90;
 export const REMINDER_CHANNEL_ID = "daily_reminders";
 
-const env = (typeof import.meta !== "undefined" && import.meta.env) || {};
-const FIREBASE_CONFIG = {
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
-};
-const VAPID_KEY = env.VITE_FIREBASE_VAPID_KEY;
+// Shared Firebase settings (environment values, with built-in fallbacks).
+const FIREBASE_CONFIG = firebaseConfig;
+const VAPID_KEY = firebaseVapidKey;
 
 export const DEFAULT_REMINDER = {
   enabled: false,

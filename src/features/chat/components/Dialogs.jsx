@@ -12,7 +12,8 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
+import { useTheme, alpha } from "@mui/material/styles";
+import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import { useChat, usePresence } from "../hooks";
 import ChatAvatar from "./ChatAvatar";
 import { MAX_NOTE_LENGTH, DAILY_REQUEST_LIMIT } from "../utils";
@@ -43,15 +44,56 @@ function ConnectForm({ profile, onClose }) {
   const chat = useChat();
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
   const left = DAILY_REQUEST_LIMIT - chat.sentToday;
   const online = usePresence(profile.id)?.state === "online";
+  const firstName = profile.name?.split(" ")[0] || "They";
 
   const send = async () => {
     setSending(true);
-    const ok = await chat.actions.sendRequest(profile.id, note);
+    const ok = await chat.actions.sendRequest(profile.id, note, { quiet: true });
     setSending(false);
-    if (ok) onClose();
+    if (ok) setSent(true); // show a clear confirmation instead of vanishing
   };
+
+  if (sent) {
+    return (
+      <>
+        <DialogContent sx={{ textAlign: "center", pt: 4 }}>
+          <Box
+            sx={(theme) => ({
+              width: 64,
+              height: 64,
+              mx: "auto",
+              mb: 1.5,
+              borderRadius: "50%",
+              display: "grid",
+              placeItems: "center",
+              bgcolor: alpha(theme.palette.primary.main, 0.15),
+            })}
+          >
+            <CheckCircleRoundedIcon sx={{ fontSize: 40, color: "primary.main" }} />
+          </Box>
+          <Typography id="connect-title" role="status" sx={{ fontWeight: 800, fontSize: "1.15rem" }}>
+            Request sent
+          </Typography>
+          <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.75 }}>
+            {online
+              ? `${firstName} can accept it now. You can chat as soon as they do.`
+              : `${firstName} will see it the next time they open Ash Flow. You can chat once they accept.`}
+          </Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 1.5 }}>
+            Changed your mind? Tap Requested on their card to cancel.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button variant="contained" disableElevation fullWidth onClick={onClose} autoFocus sx={actionSx}>
+            Done
+          </Button>
+        </DialogActions>
+      </>
+    );
+  }
 
   return (
     <>
