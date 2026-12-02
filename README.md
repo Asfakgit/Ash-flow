@@ -307,9 +307,16 @@ npm run pack
 
 ## Private Chat (Firebase, free plan)
 
-Members can find each other, send a connection request, and chat one-to-one once the other person accepts. Chat is text-only. It runs on Firebase's free **Spark** plan: no credit card, no Cloud Functions and no Cloud Storage.
+Members can find each other, send a connection request, and chat one-to-one once the other person accepts. They can also create **group chats** with people they're connected to. Chat is text-only. It runs on Firebase's free **Spark** plan: no credit card, no Cloud Functions and no Cloud Storage.
 
-**Who can use it:** approved members whose admin has turned **Chat → Allowed** for them (Admin → member → **Controls**). Chat is off by default for every member, and the admin account doesn't use chat. Turning it off hides the member's Chat button, signs them out of chat and hides them from People. The Apps Script also marks their chat profile `disabled`, so the security rules block their requests and messages right away.
+**Who can use it:** approved members whose admin has turned **Chat → Allowed** for them (Admin → member → **Controls**). Chat is off by default for every member, and the admin account doesn't use chat.
+
+Turning chat off, or rejecting, disabling or deleting the member, does three things:
+- The app hides their Chat button and signs them out of chat.
+- The Apps Script marks their chat profile `disabled`, and from then on the Firestore rules refuse every chat read and write by them.
+- The Apps Script also disables their Firebase sign-in account and revokes its sessions, so a phone that stays signed in loses chat at its next token refresh (within an hour).
+
+Turning it back on reverses all three.
 
 **How sign-in works:** there is no second login. After a member logs in to Ash Flow, the app asks the Apps Script for a Firebase *custom token* (`get_chat_token`). The Apps Script signs it with the same service-account key the daily reminder already uses. The app then signs in to Firebase with `signInWithCustomToken`, and every security rule checks the token's `ashflow` claim. Anyone without an Ash Flow member account has no way to get in.
 
@@ -326,7 +333,16 @@ Members can find each other, send a connection request, and chat one-to-one once
 | `firestore.rules`, `firestore.indexes.json`, `database.rules.json` | Server-side security rules and indexes |
 | `firebase.json` | Tells the Firebase CLI where those files are |
 
-Firestore data: `users/{uid}` (profile), `users/{uid}/blocked/{otherUid}`, `requests/{from_to}`, `chats/{uidA_uidB}`, `chats/{chatId}/messages/{id}`, and `reports/{id}` (write-only; read them in the console). A chat uid is `af` + the Ash Flow user id.
+Firestore data: `users/{uid}` (profile), `users/{uid}/blocked/{otherUid}`, `requests/{from_to}`, `chats/{uidA_uidB}` + `messages` (private chats), `groups/{groupId}` + `messages` (group chats), and `reports/{id}` (write-only; read them in the console). A chat uid is `af` + the Ash Flow user id. Private chat ids contain `_`; group ids never do.
+
+### Group chats
+
+- **Create:** the group icon at the top of Chat, or **New group** under the chat list. Give it a name, an optional description, and pick members from your connections. Groups have up to 25 members.
+- **Who can be added:** only people the adding admin is connected to (an accepted request), who have chat switched on, and with no block between them. The security rules check this for every member, so the app can't be bypassed.
+- **Roles:** the creator and admins can rename the group, edit the description, add and remove members, and make others admin. Only the creator can remove another admin, and nobody can remove the creator.
+- **Leaving:** anyone can leave. If the last admin leaves, the longest-standing member becomes admin.
+- **Unread and read receipts:** each member has their own unread count, and each message bumps every other member's count by exactly 1 (checked by the rules). Opening the group records your read time, and your latest message shows "Seen by N of M" or "Seen by everyone".
+- **Privacy:** non-members, and people removed from or who left a group, can't read its details or messages. Group messages can't be edited or deleted. Groups have no "typing…" indicator, because the Realtime Database can't check group membership.
 
 ### Firebase setup (one time)
 
@@ -342,7 +358,7 @@ Use the same Firebase project as the daily reminder (`ash-flow-29866`), on the S
    firebase use --add            # pick ash-flow-29866
    firebase deploy --only firestore:rules,firestore:indexes,database
    ```
-   Indexes take a few minutes to build. Until they finish, the chat list and people search show an error.
+   Indexes take a few minutes to build. Until they finish, the chat list and people search show an error. **Deploy again whenever these files change** (group chats added new rules and an index).
 5. **Apps Script:** paste the updated `.code.gs` into the Apps Script editor, save, then **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. Keep the same deployment so the URL doesn't change. Script Properties must already contain `FIREBASE_SERVICE_ACCOUNT` (set up for the daily reminder), and it must come from this same Firebase project.
 6. **Environment variables:** copy `.env.example` to `.env` (or `.env.local`) and fill it in. Chat needs `VITE_FIREBASE_DATABASE_URL` in addition to the Firebase values the reminder already uses.
 7. **Android app:** run `npm run cap:sync` and rebuild, or the APK keeps the old code.

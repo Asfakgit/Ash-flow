@@ -19,13 +19,17 @@ import BlockRoundedIcon from "@mui/icons-material/BlockRounded";
 import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
 import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
 import HandshakeOutlinedIcon from "@mui/icons-material/HandshakeOutlined";
+import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import { useChat, usePresence } from "../hooks";
-import ChatAvatar from "./ChatAvatar";
+import ChatAvatar, { GroupAvatar } from "./ChatAvatar";
 import { MessagesSkeleton } from "./Skeletons";
 import {
   formatClock,
   formatDayLabel,
   formatPresence,
+  isGroupId,
   otherMember,
   toDate,
   MAX_MESSAGE_LENGTH,
@@ -135,14 +139,20 @@ function useMessages(core, chatId) {
 }
 
 /** The open conversation: header, messages and the input box. */
-export default function Conversation({ chatId, onBack, onViewProfile, onBlock, onReport }) {
+export default function Conversation({ chatId, onBack, onViewProfile, onBlock, onReport, onGroupInfo, onLeaveGroup }) {
   const theme = useTheme();
   const dark = theme.palette.mode === "dark";
   const chat = useChat();
   const { core, uid } = chat;
-  const chatDoc = chat.chats.find((c) => c.id === chatId);
-  const otherId = chatDoc ? otherMember(chatDoc.members, uid) : chatId?.split("_").find((u) => u !== uid);
-  const profile = chat.profiles[otherId] || { id: otherId, name: "…" };
+  // Private chats are "uidA_uidB"; groups have a random id. Groups have no typing
+  // indicator (the Realtime Database can't check group membership) and use
+  // "Seen by N" receipts instead of per-message ticks.
+  const isGroup = isGroupId(chatId);
+  const chatDoc = isGroup ? chat.groups.find((g) => g.id === chatId) : chat.chats.find((c) => c.id === chatId);
+  const otherId = isGroup ? null : chatDoc ? otherMember(chatDoc.members, uid) : chatId?.split("_").find((u) => u !== uid);
+  const profile = isGroup
+    ? { id: chatId, name: chatDoc?.name || "Group" }
+    : chat.profiles[otherId] || { id: otherId, name: "…" };
   const presence = usePresence(otherId);
   const now = useMinuteTick();
   const pageVisible = usePageVisible();
@@ -152,32 +162,38 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
   // ---------------------------------------------------------------- typing indicator (theirs)
   const [theyAreTyping, setTheyAreTyping] = useState(false);
   useEffect(() => {
-    if (!core || !chatDoc || !otherId) return undefined;
+    if (!core || !chatDoc || !otherId || isGroup) return undefined;
     return core.watchTyping(chatId, otherId, setTheyAreTyping);
-  }, [core, chatId, otherId, chatDoc]);
+  }, [core, chatId, otherId, chatDoc, isGroup]);
 
   // ---------------------------------------------------------------- mark as read
   const myUnread = Number(chatDoc?.unread?.[uid]) || 0;
   const unseenIds = useMemo(
-    () => messages.filter((m) => m.senderId !== uid && !m.seen).map((m) => m.id),
-    [messages, uid]
+    () => (isGroup ? [] : messages.filter((m) => m.senderId !== uid && !m.seen).map((m) => m.id)),
+    [messages, uid, isGroup]
   );
+  // Groups: newer messages from others than my last read time → update it.
+  const myReadAt = toDate(chatDoc?.readAt?.[uid])?.getTime() || 0;
+  const latestFromOthers = useMemo(() => {
+    const last = [...messages].reverse().find((m) => m.senderId !== uid);
+    return toDate(last?.createdAt)?.getTime() || 0;
+  }, [messages, uid]);
+  const groupNeedsRead = isGroup && (myUnread > 0 || latestFromOthers > myReadAt);
   const unseenKey = unseenIds.join(",");
   const markingRef = useRef(false);
   useEffect(() => {
     if (!core || !chatDoc || !pageVisible || loading) return;
-    if (!myUnread && !unseenIds.length) return;
+    if (isGroup ? !groupNeedsRead : !myUnread && !unseenIds.length) return;
     if (markingRef.current) return;
     markingRef.current = true;
-    core
-      .markChatRead(chatId, uid, myUnread, unseenIds)
+    (isGroup ? core.markGroupRead(chatId, uid) : core.markChatRead(chatId, uid, myUnread, unseenIds))
       .catch((err) => console.error("markChatRead", err))
       .finally(() => {
         markingRef.current = false;
       });
     // unseenKey stands in for unseenIds
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [core, chatId, uid, myUnread, unseenKey, pageVisible, loading, chatDoc]);
+  }, [core, chatId, uid, myUnread, unseenKey, pageVisible, loading, chatDoc, isGroup, groupNeedsRead]);
 
   // ---------------------------------------------------------------- scrolling
   const scrollRef = useRef(null);
@@ -235,7 +251,7 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
   const onChange = (e) => {
     const value = e.target.value.slice(0, MAX_MESSAGE_LENGTH);
     setText(value);
-    if (!core) return;
+    if (!core || isGroup) return;
     if (value.trim()) {
       if (!typingRef.current) {
         typingRef.current = true;
@@ -256,12 +272,17 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
     stopTyping();
     stickToBottom.current = true;
     try {
-      await core.sendMessage(chatId, uid, chatDoc.members, value);
+      if (isGroup) await core.sendGroupMessage(chatId, uid, chatDoc.members, value);
+      else await core.sendMessage(chatId, uid, chatDoc.members, value);
     } catch (err) {
       console.error(err);
       setText(value); // give the text back so nothing is lost
       chat.notify(
-        err?.code === "permission-denied" ? "You can't message this person." : "Message not sent. Try again.",
+        err?.code === "permission-denied"
+          ? isGroup
+            ? "You can't post in this group."
+            : "You can't message this person."
+          : "Message not sent. Try again.",
         "error"
       );
     } finally {
@@ -283,7 +304,21 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
 
   // ---------------------------------------------------------------- render helpers
   const lastMine = [...messages].reverse().find((m) => m.senderId === uid);
-  const statusLine = theyAreTyping ? `${profile.name?.split(" ")[0] || "They"} is typing…` : formatPresence(presence, now);
+  const memberCount = chatDoc?.members?.length || 0;
+  const statusLine = isGroup
+    ? `${memberCount} ${memberCount === 1 ? "member" : "members"}`
+    : theyAreTyping
+    ? `${profile.name?.split(" ")[0] || "They"} is typing…`
+    : formatPresence(presence, now);
+
+  /** Group read receipt for my latest message: who has read up to it. */
+  const groupSeen = useMemo(() => {
+    if (!isGroup || !lastMine || !chatDoc) return null;
+    const sentAt = toDate(lastMine.createdAt)?.getTime() || Infinity;
+    const others = (chatDoc.members || []).filter((m) => m !== uid);
+    const readers = others.filter((m) => (toDate(chatDoc.readAt?.[m])?.getTime() || 0) >= sentAt);
+    return { readers, total: others.length };
+  }, [isGroup, lastMine, chatDoc, uid]);
 
   const bubbleMine = theme.palette.custom?.primaryGradient || theme.palette.primary.main;
   const bubbleTheirs = dark ? "#2a2b31" : "#eef0f3";
@@ -298,7 +333,11 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
             </IconButton>
           )}
           <Typography sx={{ color: "text.secondary" }}>
-            {chat.chatsLoading ? "Loading…" : "This conversation isn't available."}
+            {(isGroup ? chat.groupsLoading : chat.chatsLoading)
+              ? "Loading…"
+              : isGroup
+              ? "You're no longer in this group."
+              : "This conversation isn't available."}
           </Typography>
         </Box>
       </Box>
@@ -325,8 +364,8 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
           </IconButton>
         )}
         <ButtonBase
-          onClick={() => onViewProfile(profile)}
-          aria-label={`View ${profile.name}'s profile`}
+          onClick={() => (isGroup ? onGroupInfo(chatDoc) : onViewProfile(profile))}
+          aria-label={isGroup ? `Group info for ${profile.name}` : `View ${profile.name}'s profile`}
           sx={{
             display: "flex",
             alignItems: "center",
@@ -340,7 +379,7 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
             "&.Mui-focusVisible": { outline: `2px solid ${theme.palette.primary.main}` },
           }}
         >
-          <ChatAvatar profile={profile} size={40} />
+          {isGroup ? <GroupAvatar group={chatDoc} size={40} /> : <ChatAvatar profile={profile} size={40} />}
           <Box sx={{ minWidth: 0 }}>
             <Typography noWrap sx={{ fontWeight: 800, fontSize: "0.98rem", lineHeight: 1.25 }}>
               {profile.name}
@@ -366,42 +405,70 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
         >
           <MoreVertRoundedIcon />
         </IconButton>
-        <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
-          <MenuItem
-            onClick={() => {
-              closeMenu();
-              onViewProfile(profile);
-            }}
-          >
-            <ListItemIcon>
-              <PersonOutlineRoundedIcon fontSize="small" />
-            </ListItemIcon>
-            View profile
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              closeMenu();
-              onBlock(profile);
-            }}
-            sx={{ color: "error.main" }}
-          >
-            <ListItemIcon>
-              <BlockRoundedIcon fontSize="small" color="error" />
-            </ListItemIcon>
-            Block
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              closeMenu();
-              onReport(profile);
-            }}
-          >
-            <ListItemIcon>
-              <FlagOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            Report
-          </MenuItem>
-        </Menu>
+        {isGroup ? (
+          <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
+            <MenuItem
+              onClick={() => {
+                closeMenu();
+                onGroupInfo(chatDoc);
+              }}
+            >
+              <ListItemIcon>
+                <InfoOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              Group info
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                closeMenu();
+                onLeaveGroup(chatDoc);
+              }}
+              sx={{ color: "error.main" }}
+            >
+              <ListItemIcon>
+                <LogoutRoundedIcon fontSize="small" color="error" />
+              </ListItemIcon>
+              Leave group
+            </MenuItem>
+          </Menu>
+        ) : (
+          <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
+            <MenuItem
+              onClick={() => {
+                closeMenu();
+                onViewProfile(profile);
+              }}
+            >
+              <ListItemIcon>
+                <PersonOutlineRoundedIcon fontSize="small" />
+              </ListItemIcon>
+              View profile
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                closeMenu();
+                onBlock(profile);
+              }}
+              sx={{ color: "error.main" }}
+            >
+              <ListItemIcon>
+                <BlockRoundedIcon fontSize="small" color="error" />
+              </ListItemIcon>
+              Block
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                closeMenu();
+                onReport(profile);
+              }}
+            >
+              <ListItemIcon>
+                <FlagOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              Report
+            </MenuItem>
+          </Menu>
+        )}
       </Box>
 
       {/* Messages */}
@@ -446,8 +513,19 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
                     border: `1px solid ${alpha(theme.palette.primary.main, 0.2)}`,
                   }}
                 >
-                  <HandshakeOutlinedIcon sx={{ fontSize: 16, color: "primary.main" }} />
-                  You're now connected with {profile.name}
+                  {isGroup ? (
+                    <>
+                      <GroupsRoundedIcon sx={{ fontSize: 16, color: "primary.main" }} />
+                      {chatDoc.createdBy === uid
+                        ? "You created this group"
+                        : `${(chat.profiles[chatDoc.createdBy]?.name || "Someone").split(" ")[0]} created this group`}
+                    </>
+                  ) : (
+                    <>
+                      <HandshakeOutlinedIcon sx={{ fontSize: 16, color: "primary.main" }} />
+                      You're now connected with {profile.name}
+                    </>
+                  )}
                 </Box>
               </Box>
             )}
@@ -471,6 +549,10 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
                 next && next.senderId === m.senderId && nextAt && at && dayKey(nextAt) === dayKey(at) && nextAt - at < GROUP_GAP_MS;
               const r = 18;
               const small = 5;
+              // Groups: name above the first bubble of each run from someone else.
+              const sender = chat.profiles[m.senderId];
+              const showSender = isGroup && !mine && !sameAsPrev;
+              const hiddenBlocked = isGroup && !mine && chat.blockedByMe.has(m.senderId);
               return (
                 <Fragment key={m.id}>
                   {newDay && (
@@ -499,6 +581,14 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
                       mt: sameAsPrev ? 0.3 : 1,
                     }}
                   >
+                    {showSender && (
+                      <Typography
+                        component="span"
+                        sx={{ fontSize: "0.7rem", fontWeight: 700, color: "primary.main", px: 1, mb: 0.25 }}
+                      >
+                        {sender?.name || "Former member"}
+                      </Typography>
+                    )}
                     <Box
                       sx={{
                         maxWidth: { xs: "82%", sm: "70%" },
@@ -514,9 +604,10 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
                           ? `${r}px ${sameAsPrev ? small : r}px ${sameAsNext ? small : r}px ${r}px`
                           : `${sameAsPrev ? small : r}px ${r}px ${r}px ${sameAsNext ? small : r}px`,
                         opacity: m.createdAt ? 1 : 0.7,
+                        ...(hiddenBlocked && { fontStyle: "italic", color: "text.secondary" }),
                       }}
                     >
-                      {m.text}
+                      {hiddenBlocked ? "Message from someone you blocked" : m.text}
                     </Box>
                     {!sameAsNext && (
                       <Typography
@@ -524,11 +615,23 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
                         sx={{ fontSize: "0.66rem", color: "text.secondary", mt: 0.3, px: 0.5, display: "flex", alignItems: "center", gap: 0.4 }}
                       >
                         {formatClock(at)}
-                        {mine && lastMine?.id === m.id && m.seen && (
+                        {!isGroup && mine && lastMine?.id === m.id && m.seen && (
                           <>
                             <DoneAllRoundedIcon sx={{ fontSize: 14, color: "primary.main" }} aria-hidden="true" />
                             Seen
                           </>
+                        )}
+                        {isGroup && mine && lastMine?.id === m.id && groupSeen?.readers.length > 0 && (
+                          <Box
+                            component="span"
+                            title={groupSeen.readers.map((u) => chat.profiles[u]?.name || "Member").join(", ")}
+                            sx={{ display: "inline-flex", alignItems: "center", gap: 0.4 }}
+                          >
+                            <DoneAllRoundedIcon sx={{ fontSize: 14, color: "primary.main" }} aria-hidden="true" />
+                            {groupSeen.readers.length === groupSeen.total
+                              ? "Seen by everyone"
+                              : `Seen by ${groupSeen.readers.length} of ${groupSeen.total}`}
+                          </Box>
                         )}
                       </Typography>
                     )}

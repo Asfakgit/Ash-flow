@@ -955,10 +955,11 @@ function handleAdminUpdateStatus_(data) {
     getUserSheet_(sheetName);
     sheet.getRange(targetUser.rowIndex, 8).setValue(sheetName);
     sheet.getRange(targetUser.rowIndex, 7).setValue("APPROVED");
+    const chatNote = syncChatAfterStatusChange_(targetUser, true);
 
     return json_({
       success: true,
-      message: "User approved and Google Sheet tab '" + sheetName + "' ready.",
+      message: "User approved and Google Sheet tab '" + sheetName + "' ready." + chatNote,
       sheetName: sheetName,
     });
   }
@@ -966,10 +967,12 @@ function handleAdminUpdateStatus_(data) {
   if (newStatus === "REJECTED" || newStatus === "DISABLED") {
     sheet.getRange(targetUser.rowIndex, 9).setValue("");
     sheet.getRange(targetUser.rowIndex, 7).setValue(newStatus);
+    // Their Ash Flow session is gone; end their chat session too.
+    const chatNote = syncChatAfterStatusChange_(targetUser, false);
 
     return json_({
       success: true,
-      message: "User status updated to " + newStatus + ".",
+      message: "User status updated to " + newStatus + "." + chatNote,
     });
   }
 }
@@ -990,6 +993,9 @@ function handleAdminDeleteUser_(data) {
   if (targetUser.username === adminUser.username || targetUser.role === "ADMIN") {
     return json_({ success: false, message: "Cannot delete the admin account." });
   }
+
+  // Lock their chat (Firebase account + profile) before the user row disappears.
+  syncChatAfterStatusChange_(targetUser, false);
 
   const ss = getSpreadsheet_();
 
@@ -2312,6 +2318,39 @@ function handleGetChatToken_(data) {
   });
 }
 
+/** Disables (and signs out) or re-enables a member's Firebase Auth account. */
+function setFirebaseAccountDisabled_(account, uid, disabled) {
+  const token = getServiceAccessToken_(account, "https://www.googleapis.com/auth/identitytoolkit", "identitytoolkit_access_token");
+  const body = { localId: uid, disableUser: disabled };
+  // Revoke existing sessions too: refresh tokens issued before now stop working.
+  if (disabled) body.validSince = String(Math.floor(Date.now() / 1000));
+  const res = UrlFetchApp.fetch(
+    "https://identitytoolkit.googleapis.com/v1/projects/" + account.project_id + "/accounts:update",
+    {
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + token },
+      payload: JSON.stringify(body),
+      muteHttpExceptions: true,
+    }
+  );
+  const code = res.getResponseCode();
+  if (code >= 300 && res.getContentText().indexOf("USER_NOT_FOUND") === -1) {
+    throw new Error("Firebase Auth " + code + ": " + res.getContentText().slice(0, 200));
+  }
+}
+
+/** Chat side effect of an account status change; never blocks the status change itself. */
+function syncChatAfterStatusChange_(user, approved) {
+  if (!user || !user.featureControls || user.featureControls.chat !== "on") return "";
+  try {
+    syncChatAccess_(user, approved);
+    return "";
+  } catch (err) {
+    return " (Chat access not updated: " + err.message + ")";
+  }
+}
+
 /** Run once from the Apps Script editor to start the 5-minute reminder check. */
 function installReminderTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
@@ -2356,7 +2395,7 @@ function handleAdminSetFeatureControls_(data) {
   let chatNote = "";
   if (previous.chat !== controls.chat) {
     try {
-      syncChatAccess_(target, controls.chat === "on");
+      syncChatAccess_(target, controls.chat === "on" && target.status === "APPROVED");
     } catch (err) {
       chatNote = " Chat profile not updated: " + err.message;
     }
@@ -2366,15 +2405,18 @@ function handleAdminSetFeatureControls_(data) {
 }
 
 /**
- * Marks a member's chat profile (Firestore users/{uid}) as disabled or enabled.
- * Disabled: hidden from People, and the rules block their requests and messages.
- * Enabled again: visible in People again if they were before.
- * Members who never opened chat have no profile yet, so there's nothing to change.
+ * Turns a member's chat access off or on, everywhere at once:
+ *  1. Firebase Auth account disabled (and its sessions revoked), so a phone
+ *     that is still signed in loses chat at its next token refresh (≤ 1 hour).
+ *  2. Firestore profile users/{uid}.disabled — the security rules refuse every
+ *     chat read and write for a disabled member straight away.
+ * Members who never opened chat have no account/profile yet: nothing to change.
  */
 function syncChatAccess_(user, enabled) {
   const setup = readFirebaseServiceAccount_();
   if (setup.error) throw new Error(setup.error);
   const account = setup.account;
+  setFirebaseAccountDisabled_(account, chatUidFor_(user), !enabled);
   const token = getServiceAccessToken_(account, "https://www.googleapis.com/auth/datastore", "firestore_access_token");
   const docUrl =
     "https://firestore.googleapis.com/v1/projects/" + account.project_id +

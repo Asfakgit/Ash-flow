@@ -9,10 +9,14 @@
  *   requests/{from_to}             connection requests
  *   chats/{uidA_uidB}              chat summary + unread counts
  *   chats/{chatId}/messages/{id}   messages
+ *   groups/{groupId}               group chat: name, members, admins, unread, readAt
+ *   groups/{groupId}/messages/{id} group messages
  *   reports/{id}                   user reports (write-only, read in the console)
  */
 import {
   addDoc,
+  arrayRemove,
+  arrayUnion,
   collection,
   collectionGroup,
   doc,
@@ -30,6 +34,7 @@ import {
   startAt,
   updateDoc,
   deleteDoc,
+  deleteField,
   where,
   writeBatch,
 } from "firebase/firestore";
@@ -42,6 +47,8 @@ import {
   DIRECTORY_PAGE_SIZE,
   MAX_NOTE_LENGTH,
   MAX_MESSAGE_LENGTH,
+  MAX_GROUP_MEMBERS,
+  isGroupId,
 } from "./utils";
 
 const withId = (snap) => ({ id: snap.id, ...snap.data({ serverTimestamps: "estimate" }) });
@@ -238,10 +245,13 @@ export const declineRequest = (me, from) =>
 
 // ---------------------------------------------------------------- messages
 
+/** Messages of a private chat or a group (told apart by the id). */
+const messagesOf = (chatId) => collection(db, isGroupId(chatId) ? "groups" : "chats", chatId, "messages");
+
 /** Live view of the newest 30 messages. cb(messages[] newest-first, oldestSnapshot) */
 export function listenLatestMessages(chatId, cb, onError) {
   const q = query(
-    collection(db, "chats", chatId, "messages"),
+    messagesOf(chatId),
     orderBy("createdAt", "desc"),
     limit(MESSAGE_PAGE_SIZE)
   );
@@ -256,7 +266,7 @@ export function listenLatestMessages(chatId, cb, onError) {
 export async function fetchOlderMessages(chatId, cursor) {
   const snap = await getDocs(
     query(
-      collection(db, "chats", chatId, "messages"),
+      messagesOf(chatId),
       orderBy("createdAt", "desc"),
       startAfter(cursor),
       limit(MESSAGE_PAGE_SIZE)
@@ -301,6 +311,141 @@ export async function markChatRead(chatId, me, myUnread, unseenMessageIds) {
   );
   await batch.commit();
 }
+
+// ---------------------------------------------------------------- group chats
+//
+// The security rules allow one membership change per write, so creating a group
+// with several people is: create (just me) → add each member in turn.
+
+const groupRef = (groupId) => doc(db, "groups", groupId);
+const cleanGroupName = (name) => String(name || "").trim().slice(0, 60);
+const cleanGroupDescription = (text) => String(text || "").trim().slice(0, 200);
+
+/** My groups, newest activity first. cb(groups[]) */
+export function listenMyGroups(uid, cb, onError) {
+  const q = query(
+    collection(db, "groups"),
+    where("members", "array-contains", uid),
+    orderBy("lastMessageAt", "desc"),
+    limit(50)
+  );
+  return onSnapshot(q, (snap) => cb(snap.docs.map(withId)), onError);
+}
+
+/** Adds one member (admins only; must be one of my connections). */
+export const addGroupMember = (groupId, uid) =>
+  updateDoc(groupRef(groupId), {
+    members: arrayUnion(uid),
+    [`unread.${uid}`]: 0,
+    [`readAt.${uid}`]: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+/**
+ * Creates a group with me as creator + admin, then adds the chosen members.
+ * Returns { groupId, failed: [uid] } — people the rules refused (blocked, chat off, …).
+ */
+export async function createGroup(me, { name, description = "", memberIds = [] }) {
+  const cleanName = cleanGroupName(name);
+  if (!cleanName) throw new Error("Give the group a name.");
+  const others = [...new Set(memberIds)].filter((u) => u && u !== me);
+  if (others.length + 1 > MAX_GROUP_MEMBERS) {
+    throw new Error(`A group can have up to ${MAX_GROUP_MEMBERS} members.`);
+  }
+  const ref = doc(collection(db, "groups"));
+  await setDoc(ref, {
+    name: cleanName,
+    description: cleanGroupDescription(description),
+    createdBy: me,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    members: [me],
+    admins: [me],
+    lastMessage: "",
+    lastMessageAt: serverTimestamp(),
+    lastSenderId: "",
+    unread: { [me]: 0 },
+    readAt: { [me]: serverTimestamp() },
+  });
+  const failed = [];
+  for (const uid of others) {
+    try {
+      await addGroupMember(ref.id, uid);
+    } catch (err) {
+      console.warn("Couldn't add", uid, err);
+      failed.push(uid);
+    }
+  }
+  return { groupId: ref.id, failed };
+}
+
+/** Admins rename the group or change its description. */
+export const updateGroupInfo = (groupId, { name, description }) => {
+  const cleanName = cleanGroupName(name);
+  if (!cleanName) return Promise.reject(new Error("Give the group a name."));
+  return updateDoc(groupRef(groupId), {
+    name: cleanName,
+    description: cleanGroupDescription(description),
+    updatedAt: serverTimestamp(),
+  });
+};
+
+/** Admins remove a member (only the creator can remove another admin). */
+export const removeGroupMember = (groupId, uid) =>
+  updateDoc(groupRef(groupId), {
+    members: arrayRemove(uid),
+    admins: arrayRemove(uid),
+    [`unread.${uid}`]: deleteField(),
+    [`readAt.${uid}`]: deleteField(),
+    updatedAt: serverTimestamp(),
+  });
+
+/** I leave. If I'm the last admin, the longest-standing member becomes admin. */
+export function leaveGroup(groupId, me, group) {
+  const remaining = (group.members || []).filter((u) => u !== me);
+  const admins = (group.admins || []).filter((u) => u !== me);
+  return updateDoc(groupRef(groupId), {
+    members: arrayRemove(me),
+    admins: admins.length || !remaining.length ? arrayRemove(me) : [remaining[0]],
+    [`unread.${me}`]: deleteField(),
+    [`readAt.${me}`]: deleteField(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Admins make a member admin; the creator (or the admin themselves) removes it. */
+export const setGroupAdmin = (groupId, uid, makeAdmin) =>
+  updateDoc(groupRef(groupId), {
+    admins: makeAdmin ? arrayUnion(uid) : arrayRemove(uid),
+    updatedAt: serverTimestamp(),
+  });
+
+/** Adds the message, updates the group summary and bumps everyone else's unread count. */
+export async function sendGroupMessage(groupId, me, members, text) {
+  const clean = String(text || "").trim();
+  if (!clean) return;
+  if (clean.length > MAX_MESSAGE_LENGTH) throw new Error(`Messages can be up to ${MAX_MESSAGE_LENGTH} characters.`);
+  const bumps = {};
+  members.filter((u) => u !== me).forEach((u) => {
+    bumps[`unread.${u}`] = increment(1);
+  });
+  const batch = writeBatch(db);
+  batch.set(doc(messagesOf(groupId)), { senderId: me, text: clean, createdAt: serverTimestamp() });
+  batch.update(groupRef(groupId), {
+    lastMessage: clean.slice(0, 200),
+    lastMessageAt: serverTimestamp(),
+    lastSenderId: me,
+    ...bumps,
+  });
+  await batch.commit();
+}
+
+/** Opening a group: my unread → 0 and my read time → now (drives "Seen by"). */
+export const markGroupRead = (groupId, me) =>
+  updateDoc(groupRef(groupId), {
+    [`unread.${me}`]: 0,
+    [`readAt.${me}`]: serverTimestamp(),
+  });
 
 // ---------------------------------------------------------------- blocking & reports
 

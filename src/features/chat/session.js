@@ -16,6 +16,35 @@ import { shrinkAvatar } from "./utils";
 
 export class ChatUnavailableError extends Error {}
 
+/** Turns Firebase setup errors into a plain next step for the admin. */
+function explainSetupError(err, stage) {
+  const code = err?.code || "";
+  const text = `${code} ${err?.message || ""}`;
+  if (code === "auth/configuration-not-found" || code === "auth/operation-not-allowed") {
+    return "Firebase Authentication isn't switched on yet. In the Firebase console open Build → Authentication and click Get started.";
+  }
+  if (code === "auth/user-disabled") {
+    return "Chat is turned off for your account by the admin.";
+  }
+  if (code === "auth/invalid-custom-token" || code === "auth/custom-token-mismatch") {
+    return "The Apps Script's Firebase key is from a different Firebase project than this app. Use the service-account key of the same project.";
+  }
+  if (code === "unavailable" && stage === "profile") {
+    // Firestore reports a missing database the same way as being offline.
+    return "Couldn't reach the Firestore database. If your internet is working, the database hasn't been created yet: in the Firebase console open Build → Firestore Database → Create database.";
+  }
+  if (code === "auth/network-request-failed" || code === "unavailable") {
+    return "Couldn't reach Firebase. Check your connection.";
+  }
+  if (/database .*does not exist|NOT_FOUND|not-found/i.test(text) && stage === "profile") {
+    return "The Firestore database hasn't been created yet. In the Firebase console open Build → Firestore Database → Create database.";
+  }
+  if (code === "permission-denied" && stage === "profile") {
+    return "Firestore blocked the request. Deploy the chat rules: firebase deploy --only firestore:rules,firestore:indexes,database";
+  }
+  return null;
+}
+
 async function fetchCustomToken() {
   const token = getAuthToken();
   if (!token) throw new ChatUnavailableError("Please sign in to Ash Flow first.");
@@ -90,20 +119,37 @@ export async function startChatSession() {
   await auth.authStateReady();
   let fbUser = auth.currentUser;
 
-  // A remembered Firebase session from a different Ash Flow account? Start fresh.
+  // A remembered Firebase session from a different Ash Flow account, or one the
+  // admin has revoked (chat switched off)? Start fresh.
   if (fbUser) {
-    const { claims } = await fbUser.getIdTokenResult();
-    if (claims.ashflow !== true || claims.username !== username) {
-      await signOut(auth);
+    let claims = null;
+    try {
+      ({ claims } = await fbUser.getIdTokenResult());
+    } catch {
+      claims = null; // revoked or disabled session
+    }
+    if (!claims || claims.ashflow !== true || claims.username !== username) {
+      await signOut(auth).catch(() => {});
       fbUser = null;
     }
   }
   if (!fbUser) {
     const customToken = await fetchCustomToken();
-    fbUser = (await signInWithCustomToken(auth, customToken)).user;
+    try {
+      fbUser = (await signInWithCustomToken(auth, customToken)).user;
+    } catch (err) {
+      const hint = explainSetupError(err, "signin");
+      throw hint ? new Error(hint) : err;
+    }
   }
 
-  const profile = await syncProfile(fbUser.uid, ashUser, username);
+  let profile;
+  try {
+    profile = await syncProfile(fbUser.uid, ashUser, username);
+  } catch (err) {
+    const hint = explainSetupError(err, "profile");
+    throw hint ? new Error(hint) : err;
+  }
   startPresence(fbUser.uid);
   return { uid: fbUser.uid, profile };
 }

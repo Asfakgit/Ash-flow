@@ -1,29 +1,41 @@
 import { Box, Button, ButtonBase, Typography } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
+import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
+import GroupAddOutlinedIcon from "@mui/icons-material/GroupAddOutlined";
 import { useChat } from "../hooks";
-import ChatAvatar from "./ChatAvatar";
+import ChatAvatar, { GroupAvatar } from "./ChatAvatar";
 import { ChatListSkeleton } from "./Skeletons";
 import { RequestCard } from "./RequestCards";
-import { formatListTime, otherMember } from "../utils";
+import { conversationName, formatListTime, otherMember } from "../utils";
 
-/** One chat in the list: avatar + online dot, name, preview, time, unread badge. */
+/** One conversation in the list: avatar, name, preview, time, unread badge. */
 function ChatRow({ chatDoc, active, onSelect }) {
   const theme = useTheme();
   const chat = useChat();
-  const otherId = otherMember(chatDoc.members, chat.uid);
-  const profile = chat.profiles[otherId] || { id: otherId, name: "…" };
+  const isGroup = chatDoc.kind === "group";
+  const otherId = isGroup ? null : otherMember(chatDoc.members, chat.uid);
+  const profile = isGroup ? null : chat.profiles[otherId] || { id: otherId, name: "…" };
+  const name = isGroup ? chatDoc.name : profile.name;
   const unread = Number(chatDoc.unread?.[chat.uid]) || 0;
   const mine = chatDoc.lastSenderId === chat.uid;
-  const preview = chatDoc.lastMessage
-    ? `${mine ? "You: " : ""}${chatDoc.lastMessage}`
-    : "You're now connected — say hi!";
+  const senderFirstName = (chat.profiles[chatDoc.lastSenderId]?.name || "").split(" ")[0];
+  let preview;
+  if (!chatDoc.lastMessage) {
+    preview = isGroup ? `Group · ${chatDoc.members?.length || 1} members` : "You're now connected — say hi!";
+  } else if (mine) {
+    preview = `You: ${chatDoc.lastMessage}`;
+  } else if (isGroup && senderFirstName) {
+    preview = `${senderFirstName}: ${chatDoc.lastMessage}`;
+  } else {
+    preview = chatDoc.lastMessage;
+  }
 
   return (
     <ButtonBase
       onClick={() => onSelect(chatDoc.id)}
       aria-current={active ? "true" : undefined}
-      aria-label={`${profile.name}${unread ? `, ${unread} unread` : ""}`}
+      aria-label={`${isGroup ? "Group " : ""}${name}${unread ? `, ${unread} unread` : ""}`}
       sx={{
         width: "100%",
         display: "flex",
@@ -38,11 +50,17 @@ function ChatRow({ chatDoc, active, onSelect }) {
         "&.Mui-focusVisible": { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: -2 },
       }}
     >
-      <ChatAvatar profile={profile} size={44} />
+      {isGroup ? <GroupAvatar group={chatDoc} size={44} /> : <ChatAvatar profile={profile} size={44} />}
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Box sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
-          <Typography noWrap sx={{ flex: 1, fontWeight: unread ? 800 : 700, fontSize: "0.92rem" }}>
-            {profile.name}
+          <Typography
+            noWrap
+            sx={{ flex: 1, minWidth: 0, fontWeight: unread ? 800 : 700, fontSize: "0.92rem", display: "flex", alignItems: "center", gap: 0.5 }}
+          >
+            {isGroup && <GroupsRoundedIcon sx={{ fontSize: 16, color: "text.secondary", flexShrink: 0 }} aria-hidden="true" />}
+            <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+              {name}
+            </Box>
           </Typography>
           <Typography
             component="span"
@@ -90,15 +108,17 @@ function ChatRow({ chatDoc, active, onSelect }) {
 }
 
 /** Chats tab: pending requests pinned on top, then conversations. */
-export default function ChatList({ search = "", onBrowsePeople }) {
+export default function ChatList({ search = "", onBrowsePeople, onNewGroup }) {
   const chat = useChat();
   const term = search.trim().toLowerCase();
   const nameOf = (uid) => (chat.profiles[uid]?.name || "").toLowerCase();
 
-  const chats = chat.chats.filter((c) => !term || nameOf(otherMember(c.members, chat.uid)).includes(term));
+  const chats = chat.conversations.filter(
+    (c) => !term || conversationName(c, chat.uid, chat.profiles).toLowerCase().includes(term)
+  );
   const pinned = chat.receivedPending.filter((r) => !term || nameOf(r.from).includes(term)).slice(0, 3);
 
-  if (chat.chatsLoading) return <ChatListSkeleton />;
+  if (chat.chatsLoading || chat.groupsLoading) return <ChatListSkeleton />;
 
   return (
     <Box sx={{ p: 1, display: "flex", flexDirection: "column", gap: 0.4 }}>
@@ -121,11 +141,21 @@ export default function ChatList({ search = "", onBrowsePeople }) {
 
       {!chats.length && term && (
         <Typography variant="body2" sx={{ textAlign: "center", color: "text.secondary", py: 4 }}>
-          No users match that name
+          No chats match that name
         </Typography>
       )}
 
-      {!chat.chats.length && !term && (
+      {!term && chat.connections.length > 0 && onNewGroup && (
+        <Button
+          onClick={onNewGroup}
+          startIcon={<GroupAddOutlinedIcon />}
+          sx={{ mt: 0.5, alignSelf: "flex-start", textTransform: "none", fontWeight: 700, borderRadius: 2, px: 1.5 }}
+        >
+          New group
+        </Button>
+      )}
+
+      {!chat.conversations.length && !term && (
         <Box sx={{ textAlign: "center", py: 6, px: 2 }}>
           <ForumOutlinedIcon sx={{ fontSize: 44, color: "text.disabled", mb: 1 }} />
           <Typography sx={{ fontWeight: 800 }}>Start a conversation</Typography>

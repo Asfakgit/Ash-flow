@@ -61,6 +61,7 @@ export function ChatProvider({ currentUser, children }) {
   const [uid, setUid] = useState(null);
   const [me, setMe] = useState(null);
   const [chats, setChats] = useState(null); // null = still loading
+  const [groups, setGroups] = useState(null);
   const [requests, setRequests] = useState(null);
   const [blocks, setBlocks] = useState(EMPTY_BLOCKS);
   const [profiles, setProfiles] = useState({});
@@ -95,6 +96,7 @@ export function ChatProvider({ currentUser, children }) {
         setUid(session.uid);
         setMe(session.profile);
         stops.push(mod.listenMyChats(session.uid, setChats, onListenError));
+        stops.push(mod.listenMyGroups(session.uid, setGroups, onListenError));
         stops.push(mod.listenMyRequests(session.uid, setRequests, onListenError));
         stops.push(mod.listenBlocks(session.uid, setBlocks, onListenError));
         setStatus({ state: "ready", error: "" });
@@ -114,6 +116,7 @@ export function ChatProvider({ currentUser, children }) {
       setUid(null);
       setMe(null);
       setChats(null);
+      setGroups(null);
       setRequests(null);
       setBlocks(EMPTY_BLOCKS);
       setProfiles({});
@@ -129,12 +132,14 @@ export function ChatProvider({ currentUser, children }) {
     if (!uid) return [];
     const set = new Set();
     (chats || []).forEach((c) => set.add(otherMember(c.members, uid)));
+    (groups || []).forEach((g) => (g.members || []).forEach((m) => set.add(m)));
+    set.delete(uid);
     (requests?.received || []).forEach((r) => set.add(r.from));
     (requests?.sent || []).forEach((r) => set.add(r.to));
     blocks.byMe.forEach((u) => set.add(u));
     set.delete("");
     return [...set].sort();
-  }, [uid, chats, requests, blocks]);
+  }, [uid, chats, groups, requests, blocks]);
 
   const neededKey = neededUids.join(",");
   useEffect(() => {
@@ -184,9 +189,27 @@ export function ChatProvider({ currentUser, children }) {
     [requests, isBlocked]
   );
 
-  const totalUnread = useMemo(
-    () => visibleChats.reduce((sum, c) => sum + (Number(c.unread?.[uid]) || 0), 0),
+  const myGroups = useMemo(() => groups || [], [groups]);
+
+  /** Private chats and groups together, newest activity first. */
+  const conversations = useMemo(
+    () =>
+      [
+        ...visibleChats.map((c) => ({ ...c, kind: "direct" })),
+        ...myGroups.map((g) => ({ ...g, kind: "group" })),
+      ].sort((a, b) => (toDate(b.lastMessageAt) || 0) - (toDate(a.lastMessageAt) || 0)),
+    [visibleChats, myGroups]
+  );
+
+  /** People I'm connected to (open private chat, not blocked) — who I can add to groups. */
+  const connections = useMemo(
+    () => visibleChats.map((c) => otherMember(c.members, uid)).filter(Boolean),
     [visibleChats, uid]
+  );
+
+  const totalUnread = useMemo(
+    () => conversations.reduce((sum, c) => sum + (Number(c.unread?.[uid]) || 0), 0),
+    [conversations, uid]
   );
 
   /** Requests I've sent today (for the 20-a-day limit). */
@@ -285,6 +308,48 @@ export function ChatProvider({ currentUser, children }) {
       },
       unblockUser: (other) => run(() => core.unblockUser(uid, other), "User unblocked"),
       reportUser: (other, reason) => run(() => core.reportUser(uid, other, reason), "Report sent. Thank you."),
+      // ---------------- groups
+      createGroup: async ({ name, description, memberIds }) => {
+        const result = await run(() => core.createGroup(uid, { name, description, memberIds }));
+        if (!result) return null;
+        if (result.failed.length) {
+          notify(
+            `Group created. ${result.failed.length} ${result.failed.length === 1 ? "person" : "people"} couldn't be added.`,
+            "warning"
+          );
+        } else {
+          notify("Group created");
+        }
+        return result.groupId;
+      },
+      addGroupMembers: async (groupId, memberIds) => {
+        let added = 0;
+        for (const member of memberIds) {
+          try {
+            await core.addGroupMember(groupId, member);
+            added += 1;
+          } catch (err) {
+            console.warn("addGroupMember", err);
+          }
+        }
+        const failed = memberIds.length - added;
+        notify(
+          failed ? `Added ${added}. ${failed} couldn't be added.` : `Added ${added} ${added === 1 ? "member" : "members"}`,
+          failed ? "warning" : "success"
+        );
+        return added;
+      },
+      removeGroupMember: (groupId, member) => run(() => core.removeGroupMember(groupId, member), "Removed from group"),
+      setGroupAdmin: (groupId, member, makeAdmin) =>
+        run(() => core.setGroupAdmin(groupId, member, makeAdmin), makeAdmin ? "Now a group admin" : "Admin role removed"),
+      updateGroupInfo: (groupId, info) => run(() => core.updateGroupInfo(groupId, info), "Group updated"),
+      leaveGroup: async (group) => {
+        const left = await run(async () => {
+          await core.leaveGroup(group.id, uid, group);
+          return true;
+        }, "You left the group");
+        if (left && activeChatId === group.id) setActiveChatId(null);
+      },
       updateMyProfile: async (changes) => {
         const saved = await run(() => core.updateMyProfile(uid, changes), "Profile saved");
         if (saved) setMe((prev) => ({ ...prev, ...saved }));
@@ -304,6 +369,10 @@ export function ChatProvider({ currentUser, children }) {
       chatsLoading: chats === null,
       requestsLoading: requests === null,
       chats: visibleChats,
+      groups: myGroups,
+      groupsLoading: groups === null,
+      conversations,
+      connections,
       receivedPending,
       sentPending,
       blockedByMe: blocks.byMe,
@@ -331,6 +400,10 @@ export function ChatProvider({ currentUser, children }) {
       uid,
       me,
       chats,
+      groups,
+      myGroups,
+      conversations,
+      connections,
       requests,
       visibleChats,
       receivedPending,

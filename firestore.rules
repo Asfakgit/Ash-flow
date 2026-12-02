@@ -10,8 +10,13 @@ rules_version = '2';
 // Ids:
 //   uid       "af" + Ash Flow user id (never contains "_")
 //   requests  "{fromUid}_{toUid}"
-//   chats     "{uidA}_{uidB}" with uidA < uidB
-// Because ids name their members, reads can be checked without extra lookups.
+//   chats     "{uidA}_{uidB}" with uidA < uidB   (private 1-to-1 chats)
+//   groups    random id without "_"              (group chats, up to 25 members)
+// Because private-chat ids name their members, those reads need no extra lookups.
+//
+// Members the admin switched off (users/{uid}.disabled == true, written by the
+// Apps Script) are refused everywhere through active(). The Apps Script also
+// disables their Firebase account, so their session ends at the next refresh.
 // =============================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -23,6 +28,11 @@ service cloud.firestore {
 
     function me() {
       return request.auth.uid;
+    }
+
+    // Signed in with the Ash Flow claim AND not switched off by the admin.
+    function active() {
+      return signedIn() && !isDisabled(me());
     }
 
     function docPath(collectionName, id) {
@@ -70,13 +80,13 @@ service cloud.firestore {
           && (!('lastSeen' in d) || d.lastSeen is timestamp);
       }
 
-      allow read: if signedIn();
-      allow create: if signedIn() && me() == uid && validProfile()
+      allow read: if active();
+      allow create: if active() && me() == uid && validProfile()
         && request.resource.data.createdAt == request.time
         && !('disabled' in request.resource.data)
         && !('visibleBeforeDisable' in request.resource.data);
       // Members can't touch the admin's "disabled" switch, and can't edit at all while disabled.
-      allow update: if signedIn() && me() == uid && validProfile()
+      allow update: if active() && me() == uid && validProfile()
         && request.resource.data.createdAt == resource.data.createdAt
         && resource.data.get('disabled', false) != true
         && request.resource.data.get('disabled', false) == resource.data.get('disabled', false)
@@ -86,20 +96,20 @@ service cloud.firestore {
       // My blocked list. Only I can change it; the blocked person may read the one
       // document about them, so their app can hide me too.
       match /blocked/{otherUid} {
-        allow read: if signedIn() && (me() == uid || me() == otherUid);
-        allow create: if signedIn() && me() == uid && otherUid != uid
+        allow read: if active() && (me() == uid || me() == otherUid);
+        allow create: if active() && me() == uid && otherUid != uid
           && request.resource.data.keys().hasOnly(['blocker', 'blocked', 'createdAt'])
           && request.resource.data.blocker == uid
           && request.resource.data.blocked == otherUid
           && request.resource.data.createdAt == request.time;
         allow update: if false;
-        allow delete: if signedIn() && me() == uid;
+        allow delete: if active() && me() == uid;
       }
     }
 
     // "Who blocked me?" — collectionGroup('blocked').where('blocked', '==', myUid)
     match /{path=**}/blocked/{otherUid} {
-      allow read: if signedIn() && resource.data.blocked == me();
+      allow read: if active() && resource.data.blocked == me();
     }
 
     // ---------------------------------------------------------------- connection requests
@@ -137,10 +147,10 @@ service cloud.firestore {
 
       // The id ("from_to") says who's involved, so either person may look it up,
       // even before it exists.
-      allow get: if signedIn() && me() in reqId.split('_');
-      allow list: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow get: if active() && me() in reqId.split('_');
+      allow list: if active() && (resource.data.from == me() || resource.data.to == me());
 
-      allow create: if signedIn()
+      allow create: if active()
         && request.resource.data.keys().hasOnly(['from', 'to', 'note', 'status', 'createdAt', 'updatedAt'])
         && request.resource.data.from == me()
         && request.resource.data.to is string
@@ -154,10 +164,10 @@ service cloud.firestore {
         && !eitherBlocked(me(), request.resource.data.to)
         && bothEnabled(me(), request.resource.data.to);
 
-      allow update: if signedIn() && (receiverAnswers() || senderAsksAgain());
+      allow update: if active() && (receiverAnswers() || senderAsksAgain());
 
       // Only the sender, and only while it's still pending.
-      allow delete: if signedIn() && me() == resource.data.from && resource.data.status == 'pending';
+      allow delete: if active() && me() == resource.data.from && resource.data.status == 'pending';
     }
 
     // ---------------------------------------------------------------- chats
@@ -215,10 +225,10 @@ service cloud.firestore {
           && !eitherBlocked(resource.data.members[0], resource.data.members[1]);
       }
 
-      allow get: if signedIn() && me() in chatId.split('_');
-      allow list: if signedIn() && me() in resource.data.members;
-      allow create: if signedIn() && validNewChat();
-      allow update: if signedIn()
+      allow get: if active() && me() in chatId.split('_');
+      allow list: if active() && me() in resource.data.members;
+      allow create: if active() && validNewChat();
+      allow update: if active()
         && me() in resource.data.members
         && request.resource.data.members == resource.data.members
         && (resetsMyUnread() || recordsNewMessage());
@@ -226,9 +236,9 @@ service cloud.firestore {
 
       // ---------------------------------------------------------------- messages
       match /messages/{msgId} {
-        allow read: if signedIn() && me() in chatId.split('_');
+        allow read: if active() && me() in chatId.split('_');
 
-        allow create: if signedIn()
+        allow create: if active()
           && me() in chatId.split('_')
           && exists(docPath('chats', chatId))
           && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt', 'seen'])
@@ -242,7 +252,7 @@ service cloud.firestore {
           && bothEnabled(chatId.split('_')[0], chatId.split('_')[1]);
 
         // The receiver marks a message as seen. Nothing else can change.
-        allow update: if signedIn()
+        allow update: if active()
           && me() in chatId.split('_')
           && resource.data.senderId != me()
           && changedKeys().hasOnly(['seen'])
@@ -252,10 +262,254 @@ service cloud.firestore {
       }
     }
 
+    // ---------------------------------------------------------------- group chats
+    // groups/{groupId}
+    //   name, description, createdBy, createdAt, updatedAt
+    //   members [uid]  (max 25)   admins [uid] (subset of members)
+    //   lastMessage, lastMessageAt, lastSenderId
+    //   unread { uid: count }       readAt { uid: timestamp }   (one key per member)
+    match /groups/{groupId} {
+      function before() { return resource.data; }
+      function after() { return request.resource.data; }
+
+      function isMember() { return me() in before().members; }
+      function isAdmin() { return me() in before().admins; }
+      function isCreator() { return me() == before().createdBy; }
+
+      function addedMembers() { return after().members.toSet().difference(before().members.toSet()); }
+      function removedMembers() { return before().members.toSet().difference(after().members.toSet()); }
+
+      function validInfo(d) {
+        return d.name is string && d.name.trim().size() > 0 && d.name.size() <= 60
+          && d.description is string && d.description.size() <= 200;
+      }
+
+      // unread and readAt always have exactly one key per member.
+      function mapsMatchMembers(d) {
+        return d.unread.keys().hasOnly(d.members) && d.unread.keys().hasAll(d.members)
+          && d.readAt.keys().hasOnly(d.members) && d.readAt.keys().hasAll(d.members);
+      }
+
+      // Only the given members' unread/readAt entries changed.
+      function onlyEntriesChanged(keys) {
+        return after().unread.diff(before().unread).affectedKeys().hasOnly(keys)
+          && after().readAt.diff(before().readAt).affectedKeys().hasOnly(keys);
+      }
+
+      // Exactly these members' unread/readAt entries changed (sets, for removals).
+      function entriesChangedExactly(keySet) {
+        return after().unread.diff(before().unread).affectedKeys() == keySet
+          && after().readAt.diff(before().readAt).affectedKeys() == keySet;
+      }
+
+      // Accepted connection request between a and b (either direction).
+      function connected(a, b) {
+        let ab = docPath('requests', a + '_' + b);
+        let ba = docPath('requests', b + '_' + a);
+        return (exists(ab) && get(ab).data.status == 'accepted')
+            || (exists(ba) && get(ba).data.status == 'accepted');
+      }
+
+      // Who may be added: a chat member who isn't switched off, isn't blocked
+      // either way, and is connected to the admin adding them.
+      function canAdd(uid) {
+        return exists(docPath('users', uid))
+          && !isDisabled(uid)
+          && !eitherBlocked(me(), uid)
+          && connected(me(), uid);
+      }
+
+      // Sending a message: every other member's unread count goes up by exactly 1,
+      // mine stays the same. Rules have no loops, so each index is checked.
+      function unreadBumped(i) {
+        let m = before().members;
+        return i >= m.size()
+          || (m[i] == me()
+              ? after().unread[m[i]] == before().unread[m[i]]
+              : after().unread[m[i]] == before().unread[m[i]] + 1);
+      }
+
+      function sendsMessage() {
+        return changedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderId', 'unread'])
+          && after().lastSenderId == me()
+          && after().lastMessage is string
+          && after().lastMessage.size() > 0 && after().lastMessage.size() <= 2000
+          && after().lastMessageAt == request.time
+          && after().unread.keys().hasOnly(before().members)
+          && after().unread.keys().hasAll(before().members)
+          && unreadBumped(0)
+          && unreadBumped(1)
+          && unreadBumped(2)
+          && unreadBumped(3)
+          && unreadBumped(4)
+          && unreadBumped(5)
+          && unreadBumped(6)
+          && unreadBumped(7)
+          && unreadBumped(8)
+          && unreadBumped(9)
+          && unreadBumped(10)
+          && unreadBumped(11)
+          && unreadBumped(12)
+          && unreadBumped(13)
+          && unreadBumped(14)
+          && unreadBumped(15)
+          && unreadBumped(16)
+          && unreadBumped(17)
+          && unreadBumped(18)
+          && unreadBumped(19)
+          && unreadBumped(20)
+          && unreadBumped(21)
+          && unreadBumped(22)
+          && unreadBumped(23)
+          && unreadBumped(24);
+      }
+
+      // Opening the group: my unread → 0 and my read time → now (read receipts).
+      function marksRead() {
+        return changedKeys().hasOnly(['unread', 'readAt'])
+          && onlyEntriesChanged([me()])
+          && after().unread[me()] == 0
+          && after().readAt[me()] == request.time;
+      }
+
+      // Admins edit the name and description.
+      function editsInfo() {
+        return isAdmin()
+          && changedKeys().hasOnly(['name', 'description', 'updatedAt'])
+          && validInfo(after())
+          && after().updatedAt == request.time;
+      }
+
+      // Admins add one member at a time (appended to the end of the list).
+      function addsMember() {
+        let newUid = after().members[after().members.size() - 1];
+        return isAdmin()
+          && changedKeys().hasOnly(['members', 'unread', 'readAt', 'updatedAt'])
+          && after().members.size() == before().members.size() + 1
+          && after().members.size() <= 25
+          && after().members.hasAll(before().members)
+          && !(newUid in before().members)
+          && mapsMatchMembers(after())
+          && onlyEntriesChanged([newUid])
+          && after().unread[newUid] == 0
+          && after().readAt[newUid] == request.time
+          && after().updatedAt == request.time
+          && canAdd(newUid);
+      }
+
+      // Admins remove one member. Only the creator can remove another admin,
+      // and nobody can remove the creator.
+      function removesMember() {
+        let gone = removedMembers();
+        return isAdmin()
+          && changedKeys().hasOnly(['members', 'admins', 'unread', 'readAt', 'updatedAt'])
+          && gone.size() == 1
+          && addedMembers().size() == 0
+          && !(me() in gone)
+          && !(before().createdBy in gone)
+          && (isCreator() || !gone.hasAny(before().admins))
+          && after().admins.toSet() == before().admins.toSet().difference(gone)
+          && mapsMatchMembers(after())
+          && entriesChangedExactly(gone)
+          && after().updatedAt == request.time;
+      }
+
+      // Anyone can leave. If the last admin leaves, they hand admin to one
+      // remaining member in the same write, so a group always has an admin.
+      function leaves() {
+        let mine = [me()].toSet();
+        let normal = after().admins.toSet() == before().admins.toSet().difference(mine);
+        let handOver = before().admins.toSet() == mine
+          && after().members.size() > 0
+          && after().admins.size() == 1
+          && after().admins[0] in after().members;
+        return changedKeys().hasOnly(['members', 'admins', 'unread', 'readAt', 'updatedAt'])
+          && removedMembers() == mine
+          && addedMembers().size() == 0
+          && (normal || handOver)
+          && (after().members.size() == 0 || after().admins.size() > 0)
+          && mapsMatchMembers(after())
+          && entriesChangedExactly(mine)
+          && after().updatedAt == request.time;
+      }
+
+      // Admins make one more member an admin.
+      function promotes() {
+        return isAdmin()
+          && changedKeys().hasOnly(['admins', 'updatedAt'])
+          && after().admins.toSet().difference(before().admins.toSet()).size() == 1
+          && before().admins.toSet().difference(after().admins.toSet()).size() == 0
+          && after().members.hasAll(after().admins)
+          && after().updatedAt == request.time;
+      }
+
+      // The creator removes another admin's role, or an admin steps down
+      // themselves while another admin remains.
+      function demotes() {
+        let dropped = before().admins.toSet().difference(after().admins.toSet());
+        return changedKeys().hasOnly(['admins', 'updatedAt'])
+          && dropped.size() == 1
+          && after().admins.toSet().difference(before().admins.toSet()).size() == 0
+          && !(before().createdBy in dropped)
+          && ((isCreator() && isAdmin()) || dropped == [me()].toSet())
+          && after().admins.size() > 0
+          && after().updatedAt == request.time;
+      }
+
+      allow get, list: if active() && me() in resource.data.members;
+
+      // A new group starts with just its creator; members are then added one by one.
+      allow create: if active()
+        && after().keys().hasOnly(['name', 'description', 'createdBy', 'createdAt', 'updatedAt', 'members',
+                                   'admins', 'lastMessage', 'lastMessageAt', 'lastSenderId', 'unread', 'readAt'])
+        && validInfo(after())
+        && after().createdBy == me()
+        && after().members == [me()]
+        && after().admins == [me()]
+        && mapsMatchMembers(after())
+        && after().unread[me()] == 0
+        && after().readAt[me()] == request.time
+        && after().lastMessage == ''
+        && after().lastSenderId == ''
+        && after().lastMessageAt == request.time
+        && after().createdAt == request.time
+        && after().updatedAt == request.time;
+
+      allow update: if active()
+        && isMember()
+        && after().createdBy == before().createdBy
+        && after().createdAt == before().createdAt
+        && (sendsMessage() || marksRead() || editsInfo() || addsMember()
+            || removesMember() || leaves() || promotes() || demotes());
+
+      allow delete: if false;
+
+      // ---------------------------------------------------------------- group messages
+      match /messages/{msgId} {
+        function group() {
+          return get(/databases/$(database)/documents/groups/$(groupId)).data;
+        }
+
+        allow read: if active() && me() in group().members;
+
+        allow create: if active()
+          && me() in group().members
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
+          && request.resource.data.senderId == me()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+
+        // Group messages are never edited or deleted (read receipts live on the group).
+        allow update, delete: if false;
+      }
+    }
+
     // ---------------------------------------------------------------- reports
     // Write-only. The admin reads them in the Firebase console.
     match /reports/{reportId} {
-      allow create: if signedIn()
+      allow create: if active()
         && request.resource.data.keys().hasOnly(['reporter', 'reported', 'reason', 'createdAt'])
         && request.resource.data.reporter == me()
         && request.resource.data.reported is string

@@ -10,6 +10,10 @@ export const MAX_MESSAGE_LENGTH = 2000;
 export const DAILY_REQUEST_LIMIT = 20;
 export const DECLINE_COOLDOWN_DAYS = 7;
 export const TYPING_IDLE_MS = 3000;
+export const MAX_GROUP_MEMBERS = 25; // also enforced in firestore.rules
+
+/** Private chat ids are "uidA_uidB"; group ids never contain "_". */
+export const isGroupId = (id) => Boolean(id) && !String(id).includes("_");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -21,6 +25,12 @@ export const requestIdFor = (from, to) => `${from}_${to}`;
 
 /** The other member of a chat. */
 export const otherMember = (members, me) => (members || []).find((m) => m !== me) || "";
+
+/** Display name for a conversation: the group name, or the other person's name. */
+export const conversationName = (conv, me, profiles) =>
+  conv.kind === "group" || isGroupId(conv.id)
+    ? conv.name || "Group"
+    : profiles[otherMember(conv.members, me)]?.name || "…";
 
 /** Firestore Timestamp | Date | millis | null → Date | null. */
 export const toDate = (value) => {

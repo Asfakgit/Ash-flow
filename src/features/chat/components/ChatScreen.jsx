@@ -17,7 +17,7 @@ import { useTheme, alpha } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
-import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
+import GroupAddOutlinedIcon from "@mui/icons-material/GroupAddOutlined";
 import { useChat } from "../hooks";
 import ChatList from "./ChatList";
 import Conversation from "./Conversation";
@@ -26,6 +26,7 @@ import { RequestsPanel } from "./RequestCards";
 import ChatAvatar from "./ChatAvatar";
 import { ChatListSkeleton } from "./Skeletons";
 import { BlockDialog, ConnectDialog, MyProfileDialog, ProfileDialog, ReportDialog } from "./Dialogs";
+import { CreateGroupDialog, GroupInfoDialog, LeaveGroupDialog } from "./GroupDialogs";
 
 const TAB_LABELS = { chats: "Chats", people: "People", requests: "Requests" };
 
@@ -48,6 +49,9 @@ export default function ChatScreen() {
   const [blockTarget, setBlockTarget] = useState(null);
   const [reportTarget, setReportTarget] = useState(null);
   const [myProfileOpen, setMyProfileOpen] = useState(false);
+  const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [groupInfoId, setGroupInfoId] = useState(null);
+  const [leaveTarget, setLeaveTarget] = useState(null);
 
   const changeTab = (next) => {
     setTab(next);
@@ -69,6 +73,20 @@ export default function ChatScreen() {
       <Typography component="h2" sx={{ fontWeight: 800, fontSize: "1.15rem", flex: 1 }}>
         Chat
       </Typography>
+      {ready && (
+        <Tooltip title={chat.connections.length ? "New group" : "Connect with people to start a group"}>
+          <span>
+            <IconButton
+              onClick={() => setCreateGroupOpen(true)}
+              aria-label="New group"
+              size="small"
+              disabled={!chat.connections.length}
+            >
+              <GroupAddOutlinedIcon />
+            </IconButton>
+          </span>
+        </Tooltip>
+      )}
       {chat.me && (
         <Tooltip title="My chat profile">
           <IconButton onClick={() => setMyProfileOpen(true)} aria-label="My chat profile" size="small">
@@ -164,7 +182,7 @@ export default function ChatScreen() {
       return <PeopleDirectory search={search} onConnect={setConnectTarget} onViewProfile={setProfileTarget} />;
     }
     if (which === "requests") return <RequestsPanel search={search} />;
-    return <ChatList search={search} onBrowsePeople={browsePeople} />;
+    return <ChatList search={search} onBrowsePeople={browsePeople} onNewGroup={() => setCreateGroupOpen(true)} />;
   };
 
   const conversation = activeChatId && (
@@ -175,6 +193,8 @@ export default function ChatScreen() {
       onViewProfile={setProfileTarget}
       onBlock={setBlockTarget}
       onReport={setReportTarget}
+      onGroupInfo={(group) => setGroupInfoId(group.id)}
+      onLeaveGroup={setLeaveTarget}
     />
   );
 
@@ -215,7 +235,15 @@ export default function ChatScreen() {
           {searchBox}
           {tabs}
           <Box sx={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-            {ready ? <ChatList search={tab === "chats" ? search : ""} onBrowsePeople={browsePeople} /> : statusView}
+            {ready ? (
+              <ChatList
+                search={tab === "chats" ? search : ""}
+                onBrowsePeople={browsePeople}
+                onNewGroup={() => setCreateGroupOpen(true)}
+              />
+            ) : (
+              statusView
+            )}
           </Box>
         </Box>
         <Box component="main" sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
@@ -284,6 +312,14 @@ export default function ChatScreen() {
       <BlockDialog profile={blockTarget} onClose={() => setBlockTarget(null)} />
       <ReportDialog profile={reportTarget} onClose={() => setReportTarget(null)} />
       <MyProfileDialog open={myProfileOpen} onClose={() => setMyProfileOpen(false)} />
+      <CreateGroupDialog open={createGroupOpen} onClose={() => setCreateGroupOpen(false)} />
+      <GroupInfoDialog
+        groupId={groupInfoId}
+        onClose={() => setGroupInfoId(null)}
+        onLeave={(group) => setLeaveTarget(group)}
+        onViewProfile={setProfileTarget}
+      />
+      <LeaveGroupDialog group={leaveTarget} onClose={() => setLeaveTarget(null)} onLeft={() => setGroupInfoId(null)} />
     </Dialog>
   );
 }
