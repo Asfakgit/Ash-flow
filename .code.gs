@@ -299,6 +299,10 @@ function doPost(e) {
       return handleGetChatToken_(data);
     }
 
+    if (action === "notify_chat") {
+      return handleNotifyChat_(data);
+    }
+
     // ==========================================
     // 2.4. DAILY REMINDERS & PUSH NOTIFICATIONS
     // ==========================================
@@ -2412,6 +2416,156 @@ function syncChatAfterStatusChange_(user, approved) {
   } catch (err) {
     return " (Chat access not updated: " + err.message + ")";
   }
+}
+
+// ==========================================
+// CHAT: PUSH NOTIFICATIONS FOR NEW MESSAGES
+// ==========================================
+// After sending a message the app calls "notify_chat" with the chat id and the
+// new message's id. Nothing from the request is trusted: the sender comes from
+// their Ash Flow session, and membership and the message text are read from
+// Firestore with the service account. Recipients get a push on every device
+// they registered (the same device list the daily reminder uses).
+
+const CHAT_PUSH_CHANNEL = "chat_messages";
+
+function firestoreDocUrl_(account, path) {
+  return "https://firestore.googleapis.com/v1/projects/" + account.project_id +
+    "/databases/(default)/documents/" + path;
+}
+
+/** GET a Firestore document; returns its fields, or null if it doesn't exist. */
+function firestoreGetFields_(account, headers, path) {
+  const res = UrlFetchApp.fetch(firestoreDocUrl_(account, path), { headers: headers, muteHttpExceptions: true });
+  if (res.getResponseCode() === 404) return null;
+  if (res.getResponseCode() >= 300) {
+    throw new Error("Firestore " + res.getResponseCode() + ": " + res.getContentText().slice(0, 200));
+  }
+  return JSON.parse(res.getContentText()).fields || {};
+}
+
+function firestoreStrings_(field) {
+  const values = (field && field.arrayValue && field.arrayValue.values) || [];
+  return values.map(function (v) { return v.stringValue; }).filter(Boolean);
+}
+
+function handleNotifyChat_(data) {
+  const sender = requireApprovedUser_(data.token);
+  if (!sender) return json_({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired session." });
+  if (sender.featureControls.chat !== "on") return json_({ success: false, message: "Chat is off for this account." });
+
+  const chatId = String(data.chatId || "");
+  const messageId = String(data.messageId || "");
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(chatId) || !/^[A-Za-z0-9]{1,64}$/.test(messageId)) {
+    return json_({ success: false, message: "Invalid chat or message id." });
+  }
+
+  const setup = readFirebaseServiceAccount_();
+  if (setup.error) return json_({ success: false, message: setup.error });
+  const account = setup.account;
+  const headers = {
+    Authorization: "Bearer " + getServiceAccessToken_(account, "https://www.googleapis.com/auth/datastore", "firestore_access_token"),
+  };
+
+  const isGroup = chatId.indexOf("_") === -1;
+  const base = (isGroup ? "groups/" : "chats/") + chatId;
+  const chat = firestoreGetFields_(account, headers, base);
+  const senderUid = chatUidFor_(sender);
+  const members = chat ? firestoreStrings_(chat.members) : [];
+  if (members.indexOf(senderUid) === -1) {
+    return json_({ success: false, message: "You're not in this chat." });
+  }
+  const message = firestoreGetFields_(account, headers, base + "/messages/" + messageId);
+  if (!message || !message.senderId || message.senderId.stringValue !== senderUid) {
+    return json_({ success: false, message: "Message not found." });
+  }
+  // Each message is announced once, however often the app asks (checked only
+  // after the sender and message are verified).
+  const cache = CacheService.getScriptCache();
+  const dedupeKey = "chatpush_" + chatId + "_" + messageId;
+  if (cache.get(dedupeKey)) return json_({ success: true, sent: 0, duplicate: true });
+  cache.put(dedupeKey, "1", 21600);
+
+  const text = String((message.text && message.text.stringValue) || "").replace(/\s+/g, " ").trim();
+  const preview = text.length > 140 ? text.slice(0, 137) + "…" : text;
+  const senderName = String(sender.fullName || sender.username);
+  const groupName = isGroup && chat.name ? chat.name.stringValue : "";
+  const note = {
+    title: isGroup ? groupName || "Group chat" : senderName,
+    body: isGroup ? senderName.split(" ")[0] + ": " + preview : preview,
+    chatId: chatId,
+  };
+
+  // Look everyone up once: Ash Flow accounts by chat uid, and device tokens by username.
+  const accountsByUid = {};
+  const userRows = getUsersSheet_().getDataRange().getValues();
+  for (let i = 1; i < userRows.length; i++) {
+    accountsByUid["af" + String(userRows[i][0]).replace(/[^A-Za-z0-9]/g, "")] = {
+      username: String(userRows[i][1]).toLowerCase(),
+      status: userRows[i][6],
+      chat: parseFeatureControls_(userRows[i][23]).chat,
+    };
+  }
+  const tokensByUser = {};
+  const reminderRows = getRemindersSheet_().getDataRange().getValues();
+  for (let r = 1; r < reminderRows.length; r++) {
+    tokensByUser[String(reminderRows[r][0]).toLowerCase()] = parseReminderRow_(reminderRows[r], r + 1).tokens;
+  }
+
+  const pushToken = getFcmAccessToken_(account);
+  let sent = 0;
+  members.forEach(function (uid) {
+    if (uid === senderUid) return;
+    const recipient = accountsByUid[uid];
+    if (!recipient || recipient.status !== "APPROVED" || recipient.chat !== "on") return;
+    // In groups, someone who blocked the sender doesn't get their messages pushed.
+    if (isGroup && firestoreGetFields_(account, headers, "users/" + uid + "/blocked/" + senderUid)) return;
+    (tokensByUser[recipient.username] || []).forEach(function (t) {
+      if (sendChatPush_(account, pushToken, t.token, note)) sent += 1;
+    });
+  });
+  return json_({ success: true, sent: sent });
+}
+
+function sendChatPush_(account, accessToken, deviceToken, note) {
+  const payload = {
+    message: {
+      token: deviceToken,
+      notification: { title: note.title, body: note.body },
+      data: { type: "chat_message", chatId: note.chatId },
+      android: {
+        priority: "HIGH",
+        notification: {
+          channel_id: CHAT_PUSH_CHANNEL,
+          sound: "default",
+          default_vibrate_timings: true,
+          notification_priority: "PRIORITY_HIGH",
+          tag: "chat_" + note.chatId, // newest message replaces the older one for the same chat
+        },
+      },
+      webpush: {
+        headers: { Urgency: "high", TTL: "86400" },
+        notification: {
+          title: note.title,
+          body: note.body,
+          icon: "./favicon.png",
+          tag: "chat_" + note.chatId,
+          renotify: true,
+        },
+      },
+    },
+  };
+  const res = UrlFetchApp.fetch(
+    "https://fcm.googleapis.com/v1/projects/" + account.project_id + "/messages:send",
+    {
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + accessToken },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true,
+    }
+  );
+  return res.getResponseCode() < 300;
 }
 
 /** Run once from the Apps Script editor to start the 5-minute reminder check. */

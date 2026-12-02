@@ -13,6 +13,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Snackbar, Alert } from "@mui/material";
@@ -26,6 +27,7 @@ import {
 import { ChatContext } from "./hooks";
 import { ThemeContext } from "../../ThemeContext";
 import { firebaseConfig } from "../../firebaseConfig";
+import { OPEN_CHAT_EVENT, takePendingChatOpen } from "../../Services/ReminderService";
 
 const ChatScreen = lazy(() => import("./components/ChatScreen"));
 
@@ -298,6 +300,26 @@ export function ChatProvider({ currentUser, children }) {
     },
     [openScreen]
   );
+
+  // Tapped a chat notification: open that chat once chat has signed in.
+  const pushChatRef = useRef(null);
+  const [pushTick, setPushTick] = useState(0);
+  useEffect(() => {
+    const onOpen = (e) => {
+      takePendingChatOpen(); // handled here
+      pushChatRef.current = e.detail?.chatId || null;
+      setPushTick((n) => n + 1);
+    };
+    window.addEventListener(OPEN_CHAT_EVENT, onOpen);
+    pushChatRef.current = pushChatRef.current || takePendingChatOpen();
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, onOpen);
+  }, []);
+  useEffect(() => {
+    if (status.state !== "ready" || !pushChatRef.current) return;
+    const chatId = pushChatRef.current;
+    pushChatRef.current = null;
+    openChat(chatId);
+  }, [status.state, pushTick, openChat]);
 
   const actions = useMemo(
     () => ({

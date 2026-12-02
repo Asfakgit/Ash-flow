@@ -20,6 +20,7 @@ const SETTINGS_KEY_PREFIX = "ashflow_reminder_";
 const LOCAL_FIRED_KEY_PREFIX = "ashflow_reminder_fired_";
 const SEND_WINDOW_MINUTES = 90;
 export const REMINDER_CHANNEL_ID = "daily_reminders";
+export const CHAT_CHANNEL_ID = "chat_messages";
 
 // Shared Firebase settings (environment values, with built-in fallbacks).
 const FIREBASE_CONFIG = firebaseConfig;
@@ -205,6 +206,16 @@ const getNativePushToken = async (prompt) => {
       vibration: true,
       lights: true,
       lightColor: "#10B981",
+    });
+    await PushNotifications.createChannel({
+      id: CHAT_CHANNEL_ID,
+      name: "Chat messages",
+      description: "New messages from your Ash Flow chats",
+      importance: 5,
+      visibility: 0, // lock screen shows it exists, not the text
+      vibration: true,
+      lights: true,
+      lightColor: "#34C759",
     });
   }
 
@@ -519,6 +530,25 @@ export const listenForForegroundPush = (onMessage) => {
 const OPEN_SUMMARY_EVENT = "ashflow_open_day_summary";
 const SUMMARY_URL_PARAM = "daySummary";
 
+// ---------- Opening a chat from a chat-message notification ----------
+
+export const OPEN_CHAT_EVENT = "ashflow_open_chat";
+const CHAT_URL_PARAM = "openChat";
+let pendingChatOpen = null; // tapped before chat was ready (e.g. a cold start)
+
+const requestChatOpen = (chatId) => {
+  if (!chatId || !/^[A-Za-z0-9_-]{1,120}$/.test(chatId)) return;
+  pendingChatOpen = chatId;
+  window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT, { detail: { chatId } }));
+};
+
+/** The chat a notification asked to open, if chat wasn't ready yet. Clears it. */
+export const takePendingChatOpen = () => {
+  const id = pendingChatOpen;
+  pendingChatOpen = null;
+  return id;
+};
+
 const normalizeDayKey = (date) => {
   const key = date ? formatDateDisplay(date) : "";
   return /^\d{2}\/\d{2}\/\d{4}$/.test(key) ? key : formatDateDisplay(new Date());
@@ -546,6 +576,12 @@ export const listenForSummaryOpen = (onOpen) => {
   // Opened from a web push click while no tab was open.
   try {
     const url = new URL(window.location.href);
+    if (url.searchParams.has(CHAT_URL_PARAM)) {
+      const chatId = url.searchParams.get(CHAT_URL_PARAM);
+      url.searchParams.delete(CHAT_URL_PARAM);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      requestChatOpen(chatId);
+    }
     if (url.searchParams.has(SUMMARY_URL_PARAM)) {
       const date = url.searchParams.get(SUMMARY_URL_PARAM);
       url.searchParams.delete(SUMMARY_URL_PARAM);
@@ -560,6 +596,7 @@ export const listenForSummaryOpen = (onOpen) => {
   if ("serviceWorker" in navigator) {
     const onSwMessage = (e) => {
       if (e.data?.type === "open_day_summary") onOpen(normalizeDayKey(e.data.date));
+      if (e.data?.type === "open_chat") requestChatOpen(e.data.chatId);
     };
     navigator.serviceWorker.addEventListener("message", onSwMessage);
     cleanups.push(() => navigator.serviceWorker.removeEventListener("message", onSwMessage));
@@ -573,6 +610,12 @@ export const listenForSummaryOpen = (onOpen) => {
     import("@capacitor/push-notifications").then(({ PushNotifications }) => {
       PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
         const data = action?.notification?.data || {};
+        // One listener for every push type (Android hands a cold-start tap to
+        // the first listener only).
+        if (data.type === "chat_message") {
+          requestChatOpen(data.chatId);
+          return;
+        }
         if (data.type && data.type !== "daily_reminder") return;
         onOpen(normalizeDayKey(data.date));
       }).then((h) => {

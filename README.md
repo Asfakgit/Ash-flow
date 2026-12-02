@@ -337,6 +337,14 @@ Turning it back on reverses all three.
 
 Firestore data: `users/{uid}` (profile), `users/{uid}/blocked/{otherUid}`, `requests/{from_to}`, `chats/{uidA_uidB}` + `messages` (private chats), `groups/{groupId}` + `messages` (group chats), and `reports/{id}` (write-only; read them in the console). A chat uid is `af` + the Ash Flow user id. Private chat ids contain `_`; group ids never do.
 
+### Chat notifications
+
+New messages trigger a push notification on the recipients' phones (APK) and browsers, even when Ash Flow is closed. No Cloud Functions are needed:
+- **How it works:** after sending, the app calls the Apps Script (`notify_chat`). The Apps Script trusts nothing from the request: it reads the chat's members and the message text from Firestore with the service account, and checks the sender is in the chat. It then sends the push through Firebase Cloud Messaging to every device each recipient registered (the same device list as the daily reminder).
+- **Who gets it:** everyone in the chat except the sender, as long as their account is approved and chat is allowed for them. In groups, people who blocked the sender are skipped.
+- **On screen:** private chats show the sender's name and the message; groups show the group name and "Name: message". Tapping opens that chat. If Ash Flow is already open on screen, no notification pops up, because the message appears live.
+- **Turning it on:** each member taps **Turn on** in the chat list once (browsers require a tap). Android shows these under the **Chat messages** notification category.
+
 ### Group chats
 
 - **Create:** the group icon at the top of Chat, or **New group** under the chat list. Give it a name, an optional description, and pick members from your connections. Groups have up to 25 members.

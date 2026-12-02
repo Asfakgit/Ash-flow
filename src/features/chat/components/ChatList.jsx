@@ -1,4 +1,8 @@
-import { Box, Button, ButtonBase, Typography } from "@mui/material";
+import { useEffect, useState } from "react";
+import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
+import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
+import CloseIcon from "@mui/icons-material/Close";
+import { getDeliveryMode, getNotificationPermission, registerThisDevice } from "../../../Services/ReminderService";
 import { useTheme, alpha } from "@mui/material/styles";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
@@ -107,6 +111,80 @@ function ChatRow({ chatDoc, active, onSelect }) {
   );
 }
 
+const NOTIFY_DISMISSED_KEY = "ashflow_chat_notify_dismissed";
+
+/** Asks once (with a tap, as browsers require) to allow notifications for new messages. */
+function NotifyBanner() {
+  const theme = useTheme();
+  const chat = useChat();
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(NOTIFY_DISMISSED_KEY) === "1";
+    } catch {
+      dismissed = false;
+    }
+    if (dismissed || getDeliveryMode() !== "push") return undefined;
+    getNotificationPermission().then((perm) => alive && setShow(perm === "default"));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!show) return null;
+
+  const dismiss = () => {
+    try {
+      localStorage.setItem(NOTIFY_DISMISSED_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setShow(false);
+  };
+
+  const enable = async () => {
+    setBusy(true);
+    const result = await registerThisDevice({ prompt: true });
+    setBusy(false);
+    setShow(false);
+    if (result.ok) chat.notify("Notifications on for new messages");
+    else if (result.reason === "denied") chat.notify("Notifications are blocked. Allow them in your browser or phone settings.", "warning");
+    else chat.notify(result.message || "Couldn't turn on notifications on this device.", "warning");
+  };
+
+  return (
+    <Box
+      role="region"
+      aria-label="Message notifications"
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 1,
+        p: 1.1,
+        mb: 0.8,
+        borderRadius: 2.5,
+        border: `1px solid ${alpha(theme.palette.primary.main, 0.35)}`,
+        bgcolor: alpha(theme.palette.primary.main, 0.07),
+      }}
+    >
+      <NotificationsActiveOutlinedIcon sx={{ color: "primary.main", fontSize: 22, flexShrink: 0 }} />
+      <Typography sx={{ flex: 1, fontSize: "0.8rem", fontWeight: 600, lineHeight: 1.3 }}>
+        Get notified about new messages
+      </Typography>
+      <Button size="small" variant="contained" disableElevation disabled={busy} onClick={enable} sx={{ borderRadius: 2, fontWeight: 700, textTransform: "none", flexShrink: 0 }}>
+        Turn on
+      </Button>
+      <IconButton size="small" aria-label="Not now" onClick={dismiss}>
+        <CloseIcon fontSize="small" />
+      </IconButton>
+    </Box>
+  );
+}
+
 /** Chats tab: pending requests pinned on top, then conversations. */
 export default function ChatList({ search = "", onBrowsePeople, onNewGroup }) {
   const chat = useChat();
@@ -122,6 +200,7 @@ export default function ChatList({ search = "", onBrowsePeople, onNewGroup }) {
 
   return (
     <Box sx={{ p: 1, display: "flex", flexDirection: "column", gap: 0.4 }}>
+      <NotifyBanner />
       {pinned.length > 0 && (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.8, p: 0.5, mb: 0.8 }} aria-label="Pending requests">
           {pinned.map((r) => (

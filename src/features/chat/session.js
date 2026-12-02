@@ -154,6 +154,21 @@ export async function startChatSession() {
   return { uid: fbUser.uid, profile };
 }
 
+/**
+ * Asks the Apps Script to send a push notification for a message just sent.
+ * The server checks membership and reads the text from Firestore itself.
+ * Best effort: chat works the same if this fails.
+ */
+export async function notifyNewMessage(chatId, messageId) {
+  const token = getAuthToken();
+  if (!token || !chatId || !messageId) return;
+  try {
+    await sendSheetPost({ action: "notify_chat", token, chatId, messageId }, 30000);
+  } catch {
+    // no push this time; the message itself was delivered
+  }
+}
+
 /** Goes offline and signs out of Firebase (called on Ash Flow logout). */
 export async function endChatSession() {
   try {

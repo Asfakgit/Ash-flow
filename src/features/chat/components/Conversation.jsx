@@ -272,8 +272,10 @@ export default function Conversation({ chatId, onBack, onViewProfile, onBlock, o
     stopTyping();
     stickToBottom.current = true;
     try {
-      if (isGroup) await core.sendGroupMessage(chatId, uid, chatDoc.members, value);
-      else await core.sendMessage(chatId, uid, chatDoc.members, value);
+      const messageId = isGroup
+        ? await core.sendGroupMessage(chatId, uid, chatDoc.members, value)
+        : await core.sendMessage(chatId, uid, chatDoc.members, value);
+      core.notifyNewMessage(chatId, messageId); // push to the others (fire and forget)
     } catch (err) {
       console.error(err);
       setText(value); // give the text back so nothing is lost

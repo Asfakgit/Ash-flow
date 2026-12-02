@@ -286,7 +286,8 @@ export async function sendMessage(chatId, me, members, text) {
   if (clean.length > MAX_MESSAGE_LENGTH) throw new Error(`Messages can be up to ${MAX_MESSAGE_LENGTH} characters.`);
   const them = otherMember(members, me);
   const batch = writeBatch(db);
-  batch.set(doc(collection(db, "chats", chatId, "messages")), {
+  const messageRef = doc(collection(db, "chats", chatId, "messages"));
+  batch.set(messageRef, {
     senderId: me,
     text: clean,
     createdAt: serverTimestamp(),
@@ -299,6 +300,7 @@ export async function sendMessage(chatId, me, members, text) {
     [`unread.${them}`]: increment(1),
   });
   await batch.commit();
+  return messageRef.id;
 }
 
 /** Opening a chat: my unread → 0 and their messages → seen. */
@@ -430,7 +432,8 @@ export async function sendGroupMessage(groupId, me, members, text) {
     bumps[`unread.${u}`] = increment(1);
   });
   const batch = writeBatch(db);
-  batch.set(doc(messagesOf(groupId)), { senderId: me, text: clean, createdAt: serverTimestamp() });
+  const messageRef = doc(messagesOf(groupId));
+  batch.set(messageRef, { senderId: me, text: clean, createdAt: serverTimestamp() });
   batch.update(groupRef(groupId), {
     lastMessage: clean.slice(0, 200),
     lastMessageAt: serverTimestamp(),
@@ -438,6 +441,7 @@ export async function sendGroupMessage(groupId, me, members, text) {
     ...bumps,
   });
   await batch.commit();
+  return messageRef.id;
 }
 
 /** Opening a group: my unread → 0 and my read time → now (drives "Seen by"). */

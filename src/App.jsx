@@ -298,14 +298,20 @@ function App() {
   // Daily reminder: quietly refresh this device's registration and run the
   // in-app check on devices that can't get Firebase pushes (desktop app).
   const userRole = currentUser?.role;
+  // Chat pushes use the same device registration as the daily reminder.
+  const chatOn = currentUser?.featureControls?.chat === "on";
   useEffect(() => {
     if (!isAuthenticated || !userRole || userRole === "ADMIN") return undefined;
     fetchReminder().then((reminder) => {
-      if (reminder.enabled && !reminder.adminDisabled) registerThisDevice({ prompt: false });
+      if ((reminder.enabled && !reminder.adminDisabled) || chatOn) registerThisDevice({ prompt: false });
     });
     const stopLoop = startLocalReminderLoop();
     // A reminder arriving while the app is open goes straight to the summary popup.
-    const stopPush = listenForForegroundPush(({ data }) => setDaySummaryDate(data?.date || ""));
+    // Chat messages already appear live in the app, so their pushes are ignored here.
+    const stopPush = listenForForegroundPush(({ data }) => {
+      if (data?.type === "chat_message") return;
+      setDaySummaryDate(data?.date || "");
+    });
     // Tapping a reminder notification opens the summary popup for that day.
     const stopOpen = listenForSummaryOpen((date) => setDaySummaryDate(date));
     return () => {
@@ -313,7 +319,7 @@ function App() {
       stopPush();
       stopOpen();
     };
-  }, [isAuthenticated, userRole]);
+  }, [isAuthenticated, userRole, chatOn]);
 
   const theme = useTheme();
 
