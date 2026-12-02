@@ -48,6 +48,23 @@ const Transition = forwardRef(function Transition(props, ref) {
 });
 
 const OWE_RED = "#EF4444";
+
+// Status chips in Person Balances: one fixed width, label left and amount right.
+const statusChipSx = {
+  fontWeight: 700,
+  borderRadius: "6px",
+  height: 22,
+  width: { xs: 136, sm: 156 },
+  fontSize: { xs: "0.7rem", sm: "0.75rem" },
+  fontVariantNumeric: "tabular-nums",
+  "& .MuiChip-label": {
+    width: "100%",
+    px: 1,
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 0.75,
+  },
+};
 const GET_GREEN = "#10B981";
 const owePulse = keyframes`
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
@@ -534,12 +551,12 @@ function PersonBalance({
                 sx={{
                   flex: "1 1 220px",
                   minWidth: 0,
-                  px: 1,
-                  py: 0.55,
+                  px: 1.1,
+                  py: 0.7,
                   borderRadius: 2,
                   display: "flex",
                   alignItems: "center",
-                  gap: 0.9,
+                  gap: 1.1,
                   border: `1px solid ${alpha(color, 0.45)}`,
                   background: `linear-gradient(100deg, ${alpha(color, dark ? 0.2 : 0.1)} 0%, ${alpha(color, 0.04)} 100%)`,
                   ...(alert && animationsOn && {
@@ -550,27 +567,34 @@ function PersonBalance({
               >
                 <Box
                   sx={{
-                    width: 24,
-                    height: 24,
+                    width: 30,
+                    height: 30,
                     borderRadius: "50%",
                     display: "grid",
                     placeItems: "center",
                     flexShrink: 0,
-                    color: "#fff",
-                    bgcolor: color,
-                    boxShadow: `0 0 10px ${alpha(color, 0.55)}`,
-                    ...(alert && animationsOn && {
-                      animation: `${oweShake} 2.4s ease-in-out infinite`,
-                      "@media (prefers-reduced-motion: reduce)": { animation: "none" },
-                    }),
+                    color,
+                    bgcolor: alpha(color, dark ? 0.18 : 0.12),
+                    border: `1.5px solid ${alpha(color, 0.6)}`,
+                    boxShadow: `0 0 12px ${alpha(color, 0.35)}`,
                   }}
                 >
                   {alert ? (
-                    <WarningAmberRoundedIcon sx={{ fontSize: 15 }} />
+                    <WarningAmberRoundedIcon
+                      sx={{
+                        fontSize: 18,
+                        mt: "-2px", // the triangle sits low in its box; lift it to the circle's centre
+                        transformOrigin: "50% 85%",
+                        ...(animationsOn && {
+                          animation: `${oweShake} 2.4s ease-in-out infinite`,
+                          "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                        }),
+                      }}
+                    />
                   ) : clear ? (
-                    <CheckCircleOutlineIcon sx={{ fontSize: 15 }} />
+                    <CheckCircleOutlineIcon sx={{ fontSize: 18 }} />
                   ) : (
-                    <ArrowDownwardRoundedIcon sx={{ fontSize: 15 }} />
+                    <ArrowDownwardRoundedIcon sx={{ fontSize: 18 }} />
                   )}
                 </Box>
 
@@ -852,11 +876,8 @@ function PersonBalance({
                           label="Settled Account ✓"
                           size="small"
                           sx={{
-                            fontWeight: 700,
-                            borderRadius: "6px",
-                            px: 0.75,
-                            height: 22,
-                            fontSize: { xs: "0.7rem", sm: "0.75rem" },
+                            ...statusChipSx,
+                            "& .MuiChip-label": { px: 1, width: "100%", textAlign: "center" },
                             backgroundColor: "rgba(148, 163, 184, 0.14)",
                             color: "#94a3b8",
                             border: "1px solid rgba(148, 163, 184, 0.25)",
@@ -865,18 +886,20 @@ function PersonBalance({
                       ) : (
                         <Chip
                           label={
+                            <>
+                              <span>{isPositive ? "You Lent" : "You Owe"}</span>
+                              <span>₹{Math.abs(balance).toLocaleString("en-IN")}</span>
+                            </>
+                          }
+                          aria-label={
                             isPositive
                               ? `You Lent ₹${balance.toLocaleString("en-IN")}`
                               : `You Owe ₹${Math.abs(balance).toLocaleString("en-IN")}`
                           }
                           size="small"
                           sx={{
-                            fontWeight: 700,
-                            borderRadius: "6px",
-                            px: 0.75,
-                            height: 22,
+                            ...statusChipSx,
                             cursor: "pointer",
-                            fontSize: { xs: "0.7rem", sm: "0.75rem" },
                             backgroundColor: isPositive
                               ? "rgba(16, 185, 129, 0.15)"
                               : "rgba(244, 63, 94, 0.15)",
