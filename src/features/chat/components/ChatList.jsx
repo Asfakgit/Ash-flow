@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import CloseIcon from "@mui/icons-material/Close";
-import { getDeliveryMode, getNotificationPermission, registerThisDevice } from "../../../Services/ReminderService";
+import {
+  getDeliveryMode,
+  getNotificationPermission,
+  registerThisDevice,
+  getIOSInfo,
+  getUnavailableHint,
+  areNotificationsOff,
+} from "../../../Services/ReminderService";
 import { useTheme, alpha } from "@mui/material/styles";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
@@ -114,26 +121,33 @@ function ChatRow({ chatDoc, active, onSelect }) {
 const NOTIFY_DISMISSED_KEY = "ashflow_chat_notify_dismissed";
 
 /** Asks once (with a tap, as browsers require) to allow notifications for new messages. */
+const readDismissed = () => {
+  try {
+    return localStorage.getItem(NOTIFY_DISMISSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
 function NotifyBanner() {
   const theme = useTheme();
   const chat = useChat();
-  const [show, setShow] = useState(false);
+  // iPhone/iPad browser tab: push is impossible there; explain the Home Screen step instead.
+  const [iosHint] = useState(() =>
+    getIOSInfo() && getDeliveryMode() !== "push" && !readDismissed() ? getUnavailableHint() : ""
+  );
+  const [show, setShow] = useState(Boolean(iosHint));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    let dismissed = false;
-    try {
-      dismissed = localStorage.getItem(NOTIFY_DISMISSED_KEY) === "1";
-    } catch {
-      dismissed = false;
-    }
-    if (dismissed || getDeliveryMode() !== "push") return undefined;
+    // Switched off in Settings: don't nag here.
+    if (iosHint || readDismissed() || areNotificationsOff() || getDeliveryMode() !== "push") return undefined;
     getNotificationPermission().then((perm) => alive && setShow(perm === "default"));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [iosHint]);
 
   if (!show) return null;
 
@@ -172,12 +186,14 @@ function NotifyBanner() {
       }}
     >
       <NotificationsActiveOutlinedIcon sx={{ color: "primary.main", fontSize: 22, flexShrink: 0 }} />
-      <Typography sx={{ flex: 1, fontSize: "0.8rem", fontWeight: 600, lineHeight: 1.3 }}>
-        Get notified about new messages
+      <Typography sx={{ flex: 1, fontSize: iosHint ? "0.74rem" : "0.8rem", fontWeight: 600, lineHeight: 1.3 }}>
+        {iosHint || "Get notified about new messages"}
       </Typography>
-      <Button size="small" variant="contained" disableElevation disabled={busy} onClick={enable} sx={{ borderRadius: 2, fontWeight: 700, textTransform: "none", flexShrink: 0 }}>
-        Turn on
-      </Button>
+      {!iosHint && (
+        <Button size="small" variant="contained" disableElevation disabled={busy} onClick={enable} sx={{ borderRadius: 2, fontWeight: 700, textTransform: "none", flexShrink: 0 }}>
+          Turn on
+        </Button>
+      )}
       <IconButton size="small" aria-label="Not now" onClick={dismiss}>
         <CloseIcon fontSize="small" />
       </IconButton>

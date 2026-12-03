@@ -28,6 +28,7 @@ import { ChatContext } from "./hooks";
 import { ThemeContext } from "../../ThemeContext";
 import { firebaseConfig } from "../../firebaseConfig";
 import { OPEN_CHAT_EVENT, takePendingChatOpen } from "../../Services/ReminderService";
+import { syncChatBadge } from "../../Services/BadgeService";
 
 const ChatScreen = lazy(() => import("./components/ChatScreen"));
 
@@ -236,6 +237,41 @@ export function ChatProvider({ currentUser, children }) {
     () => conversations.reduce((sum, c) => sum + (Number(c.unread?.[uid]) || 0), 0),
     [conversations, uid]
   );
+
+  // ---------------------------------------------------------------- app icon badge
+  // "chatId:count,…" of chats with unread messages; null until both lists load.
+  const unreadKey = useMemo(() => {
+    if (!uid || chats === null || groups === null) return null;
+    return conversations
+      .map((c) => [c.id, Number(c.unread?.[uid]) || 0])
+      .filter(([, n]) => n > 0)
+      .map(([id, n]) => `${id}:${n}`)
+      .join(",");
+  }, [conversations, uid, chats, groups]);
+  useEffect(() => {
+    if (unreadKey === null) return undefined;
+    const unreadByChat = Object.fromEntries(
+      unreadKey
+        .split(",")
+        .filter(Boolean)
+        .map((pair) => {
+          const at = pair.lastIndexOf(":");
+          return [pair.slice(0, at), Number(pair.slice(at + 1))];
+        })
+    );
+    syncChatBadge(unreadByChat);
+    // Back from the background: chats read on another device drop their notification.
+    const onVisible = () => document.visibilityState === "visible" && syncChatBadge(unreadByChat);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [unreadKey]);
+  // Signed out or chat turned off: no badge and no chat notifications left behind.
+  useEffect(() => {
+    if (!username) return undefined;
+    return () => {
+      syncChatBadge({});
+    };
+  }, [username]);
 
   /** Requests I've sent today (for the 20-a-day limit). */
   const sentToday = useMemo(() => {

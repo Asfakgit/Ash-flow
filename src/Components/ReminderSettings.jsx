@@ -12,6 +12,9 @@ import {
   getDeliveryMode,
   getReminderPlatform,
   sendTestReminder,
+  getIOSInfo,
+  areNotificationsOff,
+  NOTIFICATIONS_CHANGED_EVENT,
 } from "../Services/ReminderService";
 
 const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -54,7 +57,15 @@ export default function ReminderSettings() {
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState(null);
+  const [notificationsOff, setNotificationsOff] = useState(areNotificationsOff);
   const saveTimer = useRef(null);
+
+  // Follows the Notifications switch above this section.
+  useEffect(() => {
+    const sync = () => setNotificationsOff(areNotificationsOff());
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, sync);
+  }, []);
 
   const mode = getDeliveryMode();
   const platform = getReminderPlatform();
@@ -92,6 +103,12 @@ export default function ReminderSettings() {
           setStatus({ tone: "error", text: reasonText(reg) });
           return;
         }
+        if (!reg.ok) {
+          // Saved for the user's other devices, but this one can't show it.
+          await persist({ enabled });
+          setStatus({ tone: "error", text: `Saved, but this device can't show notifications. ${reasonText(reg)}` });
+          return;
+        }
       }
       await persist(
         { enabled },
@@ -122,6 +139,10 @@ export default function ReminderSettings() {
   };
 
   const handleTest = async () => {
+    if (notificationsOff) {
+      setStatus({ tone: "error", text: "Notifications are off on this device. Turn them on above first." });
+      return;
+    }
     setTesting(true);
     setStatus(null);
     try {
@@ -145,16 +166,29 @@ export default function ReminderSettings() {
     }
   };
 
+  // The server's 5-minute check sends scheduled reminders; it records each run.
+  const lastRun = reminder.server?.lastRunAt ? new Date(reminder.server.lastRunAt).getTime() : 0;
+  const serverStalled =
+    mode === "push" &&
+    reminder.server &&
+    (!reminder.server.triggerOk || (lastRun && Date.now() - lastRun > 30 * 60 * 1000));
+
   // Only shown when something limits delivery; when push works there is nothing to explain.
   const deliveryNote =
-    permission === "denied"
+    notificationsOff
+      ? "Notifications are off on this device, so the reminder won't show here. Turn on Notifications above."
+      : permission === "denied"
       ? "Notifications are blocked on this device. Allow them in your phone settings to get the reminder."
+      : serverStalled
+      ? "Scheduled reminders are paused on the server, so only the test works right now. Ask the admin to open Apps Script and run installReminderTrigger once."
       : mode === "push"
       ? ""
       : platform === "desktop"
       ? "On this computer it shows only while Ash Flow is open."
       : mode === "local"
       ? "In this browser it shows only while Ash Flow is open."
+      : getIOSInfo()
+      ? "This browser tab can't get notifications on iPhone. See \"Notifications on iPhone\" below."
       : "Push notifications aren't set up in this app build yet.";
 
   const timeInputRef = useRef(null);

@@ -1,7 +1,9 @@
 {
+  "id": "./",
   "short_name": "Ash Flow",
   "name": "Ash Flow Financial Tracker",
   "start_url": ".",
+  "scope": ".",
   "display": "standalone",
   "theme_color": "#0F172A",
   "background_color": "#0F172A",

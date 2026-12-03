@@ -1726,7 +1726,10 @@ function parseReminderRow_(row, rowIndex) {
     days: String(row[3] || "0,1,2,3,4,5,6"),
     timezone: String(row[4] || "Asia/Kolkata"),
     tokens: tokens,
-    lastSentDate: String(row[6] || ""),
+    // Sheets can turn "03/12/2026" into a date if the column lost its text format.
+    lastSentDate: row[6] instanceof Date
+      ? Utilities.formatDate(row[6], getSpreadsheet_().getSpreadsheetTimeZone(), "dd/MM/yyyy")
+      : String(row[6] || ""),
     updatedAt: String(row[7] || ""),
   };
 }
@@ -1806,7 +1809,42 @@ function handleGetReminder_(data) {
   const user = requireApprovedUser_(data.token);
   if (!user) return json_({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired session." });
   const found = findReminder_(user.username);
-  return json_({ success: true, reminder: publicReminder_(found.reminder || defaultReminder_(user.username), user) });
+  const reminder = publicReminder_(found.reminder || defaultReminder_(user.username), user);
+  reminder.server = reminderServerStatus_();
+  return json_({ success: true, reminder: reminder });
+}
+
+const REMINDER_LAST_RUN_KEY = "REMINDER_LAST_RUN";
+
+/**
+ * Makes sure the 5-minute sendDueReminders trigger exists, creating it if it
+ * was never installed or got deleted. Scheduled reminders (the ones that
+ * arrive while the app is closed) depend on it. Checked at most every 6 hours.
+ */
+function ensureReminderTrigger_() {
+  const cache = CacheService.getScriptCache();
+  if (cache.get("reminder_trigger_ok")) return true;
+  try {
+    const has = ScriptApp.getProjectTriggers().some(function (t) {
+      return t.getHandlerFunction() === "sendDueReminders";
+    });
+    if (!has) ScriptApp.newTrigger("sendDueReminders").timeBased().everyMinutes(5).create();
+    cache.put("reminder_trigger_ok", "1", 21600);
+    return true;
+  } catch (err) {
+    Logger.log("Could not check/install the reminder trigger: " + err.message);
+    return false;
+  }
+}
+
+/** For the app: is the server's reminder check running? */
+function reminderServerStatus_() {
+  const triggerOk = ensureReminderTrigger_();
+  const lastRun = Number(PropertiesService.getScriptProperties().getProperty(REMINDER_LAST_RUN_KEY)) || 0;
+  return {
+    triggerOk: triggerOk,
+    lastRunAt: lastRun ? new Date(lastRun).toISOString() : "",
+  };
 }
 
 function handleSaveReminder_(data) {
@@ -1831,6 +1869,7 @@ function handleSaveReminder_(data) {
   reminder.lastSentDate = "";
 
   writeReminder_(found.sheet, reminder);
+  if (reminder.enabled) ensureReminderTrigger_();
   return json_({ success: true, reminder: publicReminder_(reminder, user) });
 }
 
@@ -1851,6 +1890,7 @@ function handleRegisterPushToken_(data) {
   // Keep the 5 most recent devices.
   reminder.tokens = reminder.tokens.slice(-5);
   writeReminder_(found.sheet, reminder);
+  if (reminder.enabled) ensureReminderTrigger_();
   return json_({ success: true, reminder: publicReminder_(reminder, user) });
 }
 
@@ -2209,8 +2249,11 @@ function sendReminderToUser_(user, reminder, sheet) {
 
 /** Time-driven trigger: runs every 5 minutes and sends any reminder that is due. */
 function sendDueReminders() {
+  // Heartbeat: the app shows a warning if this hasn't run for a while.
+  PropertiesService.getScriptProperties().setProperty(REMINDER_LAST_RUN_KEY, String(Date.now()));
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) return;
+  // Wait a little longer for a busy app request; a skipped run waits 5 more minutes.
+  if (!lock.tryLock(20000)) return;
   try {
     if (!getFirebaseServiceAccount_()) return;
     const sheet = getRemindersSheet_();
@@ -2512,19 +2555,103 @@ function handleNotifyChat_(data) {
     tokensByUser[String(reminderRows[r][0]).toLowerCase()] = parseReminderRow_(reminderRows[r], r + 1).tokens;
   }
 
+  const recipients = members.filter(function (uid) {
+    if (uid === senderUid) return false;
+    const recipient = accountsByUid[uid];
+    if (!recipient || recipient.status !== "APPROVED" || recipient.chat !== "on") return false;
+    if (!(tokensByUser[recipient.username] || []).length) return false;
+    // In groups, someone who blocked the sender doesn't get their messages pushed.
+    if (isGroup && firestoreGetFields_(account, headers, "users/" + uid + "/blocked/" + senderUid)) return false;
+    return true;
+  });
+  if (!recipients.length) return json_({ success: true, sent: 0 });
+
+  // Badge numbers: this chat's unread count (Android sums these per chat) and
+  // the recipient's total unread across all chats (web / iPhone app icon).
+  const totals = totalUnreadByUid_(account, headers, recipients);
   const pushToken = getFcmAccessToken_(account);
   let sent = 0;
-  members.forEach(function (uid) {
-    if (uid === senderUid) return;
-    const recipient = accountsByUid[uid];
-    if (!recipient || recipient.status !== "APPROVED" || recipient.chat !== "on") return;
-    // In groups, someone who blocked the sender doesn't get their messages pushed.
-    if (isGroup && firestoreGetFields_(account, headers, "users/" + uid + "/blocked/" + senderUid)) return;
-    (tokensByUser[recipient.username] || []).forEach(function (t) {
-      if (sendChatPush_(account, pushToken, t.token, note)) sent += 1;
+  recipients.forEach(function (uid) {
+    const chatUnread = Math.max(1, firestoreUnreadFor_(chat, uid));
+    const badgeNote = {
+      title: note.title,
+      body: note.body,
+      chatId: note.chatId,
+      chatUnread: chatUnread,
+      totalUnread: Math.max(chatUnread, totals[uid] || 0),
+    };
+    (tokensByUser[accountsByUid[uid].username] || []).forEach(function (t) {
+      if (sendChatPush_(account, pushToken, t.token, badgeNote)) sent += 1;
     });
   });
   return json_({ success: true, sent: sent });
+}
+
+/** A chat/group document's unread count for one member (0 if missing). */
+function firestoreUnreadFor_(fields, uid) {
+  const map = fields && fields.unread && fields.unread.mapValue && fields.unread.mapValue.fields;
+  const value = map && map[uid];
+  if (!value) return 0;
+  return Number(value.integerValue || value.doubleValue || 0) || 0;
+}
+
+/**
+ * Total unread messages for each member across their private chats and groups.
+ * Two small queries per member, run in parallel; a failed query counts as 0.
+ */
+function totalUnreadByUid_(account, headers, uids) {
+  const url = "https://firestore.googleapis.com/v1/projects/" + account.project_id +
+    "/databases/(default)/documents:runQuery";
+  const requests = [];
+  const owners = [];
+  uids.forEach(function (uid) {
+    ["chats", "groups"].forEach(function (collection) {
+      owners.push(uid);
+      requests.push({
+        url: url,
+        method: "post",
+        contentType: "application/json",
+        headers: headers,
+        muteHttpExceptions: true,
+        payload: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: collection }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: "members" },
+                op: "ARRAY_CONTAINS",
+                value: { stringValue: uid },
+              },
+            },
+            select: { fields: [{ fieldPath: "unread." + uid }] },
+          },
+        }),
+      });
+    });
+  });
+  const totals = {};
+  let responses = [];
+  try {
+    responses = UrlFetchApp.fetchAll(requests);
+  } catch (err) {
+    Logger.log("Unread count lookup failed: " + err.message);
+    return totals;
+  }
+  responses.forEach(function (res, i) {
+    const uid = owners[i];
+    totals[uid] = totals[uid] || 0;
+    if (res.getResponseCode() >= 300) return;
+    let rows = [];
+    try {
+      rows = JSON.parse(res.getContentText()) || [];
+    } catch (e) {
+      rows = [];
+    }
+    rows.forEach(function (row) {
+      if (row && row.document) totals[uid] += firestoreUnreadFor_(row.document.fields, uid);
+    });
+  });
+  return totals;
 }
 
 function sendChatPush_(account, accessToken, deviceToken, note) {
@@ -2532,7 +2659,13 @@ function sendChatPush_(account, accessToken, deviceToken, note) {
     message: {
       token: deviceToken,
       notification: { title: note.title, body: note.body },
-      data: { type: "chat_message", chatId: note.chatId },
+      // Data values must be strings. "badge" = total unread (the web app sets its icon badge from it).
+      data: {
+        type: "chat_message",
+        chatId: note.chatId,
+        badge: String(note.totalUnread || 0),
+        chatUnread: String(note.chatUnread || 0),
+      },
       android: {
         priority: "HIGH",
         notification: {
@@ -2541,7 +2674,13 @@ function sendChatPush_(account, accessToken, deviceToken, note) {
           default_vibrate_timings: true,
           notification_priority: "PRIORITY_HIGH",
           tag: "chat_" + note.chatId, // newest message replaces the older one for the same chat
+          // Launchers show the sum of these numbers as the app icon badge, so
+          // each chat's notification carries that chat's unread count.
+          notification_count: note.chatUnread || 1,
         },
+      },
+      apns: {
+        payload: { aps: { badge: note.totalUnread || 0, sound: "default" } },
       },
       webpush: {
         headers: { Urgency: "high", TTL: "86400" },
@@ -2574,6 +2713,7 @@ function installReminderTrigger() {
     if (t.getHandlerFunction() === "sendDueReminders") ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger("sendDueReminders").timeBased().everyMinutes(5).create();
+  CacheService.getScriptCache().put("reminder_trigger_ok", "1", 21600);
   getRemindersSheet_();
   return "Reminder trigger installed (every 5 minutes).";
 }

@@ -1,7 +1,29 @@
-// Shows Ash Flow's daily reminder when it arrives from Firebase Cloud Messaging,
-// even if no Ash Flow tab is open. The payload is the FCM web-push JSON.
+// Shows Ash Flow's daily reminder and chat messages when they arrive from
+// Firebase Cloud Messaging, even if no Ash Flow tab is open. The payload is the
+// FCM web-push JSON.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+// Safari (iPhone/iPad home-screen app, Mac) cancels a site's push access if a
+// push arrives and no notification is shown, so there every push shows one.
+const UA = (self.navigator && self.navigator.userAgent) || "";
+const APPLE_WEBKIT = /AppleWebKit/.test(UA) && !/Chrome|Chromium|CriOS|Android|Edg/.test(UA);
+
+const setBadge = (value) => {
+  const count = Number(value);
+  const nav = self.navigator;
+  if (!Number.isFinite(count) || !nav || !nav.setAppBadge) return Promise.resolve();
+  return (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge()).catch(() => {});
+};
+
+const appFocused = () =>
+  self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((clients) =>
+      clients.some(
+        (c) => c.focused && c.visibilityState === "visible" && c.url.startsWith(self.registration.scope)
+      )
+    );
 
 self.addEventListener("push", (event) => {
   let payload = {};
@@ -13,23 +35,31 @@ self.addEventListener("push", (event) => {
   const n = payload.notification || {};
   const data = payload.data || {};
   const title = n.title || "Ash Flow";
+  const tag = n.tag || (data.type === "chat_message" ? "chat_" + data.chatId : "ashflow_daily_reminder");
   const show = () =>
     self.registration.showNotification(title, {
       body: n.body || "",
-      icon: n.icon || "./favicon.png",
-      badge: "./favicon.png",
-      tag: n.tag || "ashflow_daily_reminder",
+      icon: n.icon || "./icons/icon-192.png",
+      badge: "./icons/icon-96.png",
+      tag,
       renotify: true,
       data,
     });
 
   if (data.type === "chat_message") {
-    // Ash Flow is open and on screen: the message already appears live there.
     event.waitUntil(
-      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-        const visible = clients.some((c) => c.visibilityState === "visible" && c.url.startsWith(self.registration.scope));
-        return visible ? undefined : show();
-      })
+      Promise.all([
+        setBadge(data.badge),
+        appFocused().then((focused) => {
+          // Not looking at Ash Flow (closed, minimised or another app/tab): notify.
+          if (!focused) return show();
+          // Ash Flow is on screen: the message already appears live there.
+          if (!APPLE_WEBKIT) return undefined;
+          return show()
+            .then(() => self.registration.getNotifications({ tag }))
+            .then((list) => list.forEach((item) => item.close()));
+        }),
+      ])
     );
     return;
   }

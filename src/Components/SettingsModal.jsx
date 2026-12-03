@@ -36,6 +36,8 @@ import { ThemeContext } from "../ThemeContext";
 import { SyncCloud } from "./FinanceAnimations";
 import AdminContact from "./AdminContact";
 import ReminderSettings from "./ReminderSettings";
+import NotificationDeliveryNotice from "./NotificationDeliveryNotice";
+import NotificationsToggle from "./NotificationsToggle";
 import MemberFeatures from "./MemberFeatures";
 import {
   getAuthUser,
@@ -766,7 +768,16 @@ export default function SettingsModal({
             </Box>
           )}
 
+          {!isAdmin && (featureControls.reminder !== "off" || featureControls.chat === "on") && (
+            <NotificationsToggle
+              reminderAllowed={featureControls.reminder !== "off"}
+              chatAllowed={featureControls.chat === "on"}
+            />
+          )}
           {!isAdmin && featureControls.reminder !== "off" && <ReminderSettings />}
+          {!isAdmin && (featureControls.reminder !== "off" || featureControls.chat === "on") && (
+            <NotificationDeliveryNotice />
+          )}
         </Box>
 
         <Box>

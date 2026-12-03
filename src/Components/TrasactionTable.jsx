@@ -314,6 +314,8 @@ function Transactions({
                             sx={{
                               fontWeight: 600,
                               height: 22,
+                              // Same width for Lent / Borrowed / Settled so the "Closed" chips line up.
+                              minWidth: 78,
                               fontSize: "0.7rem",
                               borderRadius: "6px",
                               backgroundColor: isSettled
@@ -347,9 +349,9 @@ function Transactions({
                               size="small"
                               sx={{
                                 fontWeight: 700,
-                                height: 20,
-                                fontSize: "0.64rem",
-                                borderRadius: "5px",
+                                height: 22,
+                                fontSize: "0.66rem",
+                                borderRadius: "6px",
                                 backgroundColor: "rgba(148, 163, 184, 0.12)",
                                 color: "#94A3B8",
                                 border: "1px solid rgba(148, 163, 184, 0.25)",
@@ -622,6 +624,8 @@ function Transactions({
                         sx={{
                           fontWeight: 600,
                           height: 20,
+                          // Same width for Lent / Borrowed / Settled so the "Closed" chips line up.
+                          minWidth: 70,
                           fontSize: "0.64rem",
                           borderRadius: "5px",
                           backgroundColor: isSettled

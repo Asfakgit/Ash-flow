@@ -2,7 +2,7 @@
 // server sends the push through Firebase at the chosen time. Devices without
 // Firebase push (the desktop app, or a browser when Firebase isn't configured)
 // show the reminder themselves while the app is open.
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { firebaseConfig, firebaseVapidKey } from "../firebaseConfig";
 import {
   sendSheetPost,
@@ -76,13 +76,37 @@ export const getUnavailableHint = () => {
   if (!window.isSecureContext) {
     return "Notifications need a secure link. Open Ash Flow with https:// (or on localhost), not http://.";
   }
-  const ua = navigator.userAgent || "";
-  const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const standalone = window.navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches;
-  if (isIOS && !standalone) {
-    return "On iPhone, open Ash Flow in Safari, tap Share → Add to Home Screen, then open it from the Home Screen and turn this on.";
+  const ios = getIOSInfo();
+  if (ios) {
+    // Apple allows web push only for sites added to the Home Screen (iOS 16.4+);
+    // inside a Chrome or Safari tab there is no notification support at all.
+    if (ios.version && ios.version < 1604) {
+      return "Notifications need iOS 16.4 or later. Update your iPhone in Settings → General → Software Update, then add Ash Flow to the Home Screen.";
+    }
+    if (!ios.standalone) {
+      const how = ios.chrome
+        ? "In Chrome, tap the Share button (in the address bar), then Add to Home Screen."
+        : "Tap Share, then Add to Home Screen.";
+      return `On iPhone, notifications only work from the Home Screen app. ${how} Open Ash Flow from the new Home Screen icon and turn notifications on there.`;
+    }
   }
   return "";
+};
+
+/** iPhone/iPad details for notification help; null on other devices. */
+export const getIOSInfo = () => {
+  if (typeof navigator === "undefined" || Capacitor.isNativePlatform()) return null;
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (!isIOS) return null;
+  // "iPhone OS 16_4" / "CPU OS 17_1" (iPad in desktop mode reports macOS: version unknown).
+  const m = ua.match(/(?:iPhone|CPU) OS (\d+)_(\d+)/);
+  return {
+    version: m ? Number(m[1]) * 100 + Number(m[2]) : 0, // 16.4 → 1604
+    chrome: /CriOS/.test(ua),
+    standalone:
+      window.navigator.standalone === true || Boolean(window.matchMedia?.("(display-mode: standalone)").matches),
+  };
 };
 
 const safeGet = (key) => {
@@ -103,6 +127,19 @@ const safeSet = (key, value) => {
 
 const userKey = () => String(getAuthUser()?.username || "default").toLowerCase();
 export const getStoredPushToken = () => safeGet(PUSH_TOKEN_KEY) || "";
+
+// ---------- Notifications on/off for this device (Settings switch) ----------
+
+const NOTIFY_OFF_KEY_PREFIX = "ashflow_notifications_off_";
+export const NOTIFICATIONS_CHANGED_EVENT = "ashflow_notifications_changed";
+
+/** True when the user switched notifications off on this device. */
+export const areNotificationsOff = () => safeGet(NOTIFY_OFF_KEY_PREFIX + userKey()) === "1";
+
+const setNotificationsOffFlag = (off) => {
+  safeSet(NOTIFY_OFF_KEY_PREFIX + userKey(), off ? "1" : null);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+};
 
 // ---------- Settings ----------
 
@@ -274,10 +311,19 @@ const getWebPushToken = async (prompt) => {
  * shows a permission dialog (used silently on app start).
  */
 export const registerThisDevice = async ({ prompt = false } = {}) => {
+  const result = await registerDevice(prompt);
+  // Turning notifications on anywhere (reminder switch, chat banner) undoes "off".
+  if (prompt && result.ok && areNotificationsOff()) setNotificationsOffFlag(false);
+  return result;
+};
+
+const registerDevice = async (prompt) => {
   const mode = getDeliveryMode();
   const platform = getReminderPlatform();
 
   if (mode === "none") return { ok: false, mode, reason: "unavailable", message: getUnavailableHint() };
+  // Switched off in Settings: only an explicit "turn on" registers again.
+  if (!prompt && areNotificationsOff()) return { ok: false, mode, reason: "off" };
 
   if (mode === "local") {
     if (platform === "desktop") return { ok: true, mode };
@@ -305,6 +351,15 @@ export const registerThisDevice = async ({ prompt = false } = {}) => {
   }
 };
 
+/** Settings switch: on = register this device (asks for permission if needed). */
+export const turnNotificationsOn = () => registerThisDevice({ prompt: true });
+
+/** Settings switch: off = the server stops sending reminders and chat pushes here. */
+export const turnNotificationsOff = async () => {
+  setNotificationsOffFlag(true);
+  await unregisterThisDevice();
+};
+
 export const unregisterThisDevice = async () => {
   const token = getStoredPushToken();
   if (!token) return;
@@ -314,6 +369,44 @@ export const unregisterThisDevice = async () => {
     // Server will drop the token on its own once it stops working
   }
   safeSet(PUSH_TOKEN_KEY, null);
+};
+
+// ---------- Android: delivery while the app is closed ----------
+
+// Native helper in android/app (BackgroundPlugin.java). Older APKs don't have
+// it; every call then fails quietly and the UI hides the option.
+const AshFlowBackground = registerPlugin("AshFlowBackground");
+
+/**
+ * Android only: { unrestricted, manufacturer } — whether Android may hold back
+ * Ash Flow's notifications while it is closed. null elsewhere or on old builds.
+ */
+export const getBackgroundDeliveryStatus = async () => {
+  if (getReminderPlatform() !== "android") return null;
+  try {
+    return await AshFlowBackground.status();
+  } catch {
+    return null;
+  }
+};
+
+/** Opens Android's "allow background" prompt (or App info when that isn't possible). */
+export const requestBackgroundDelivery = async () => {
+  try {
+    await AshFlowBackground.requestUnrestricted();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const openAndroidAppSettings = async () => {
+  try {
+    await AshFlowBackground.openAppSettings();
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 // ---------- Today's summary (same rules as PersonBalance) ----------
@@ -489,6 +582,7 @@ export const startLocalReminderLoop = () => {
   if (getDeliveryMode() !== "local") return () => {};
 
   const tick = () => {
+    if (areNotificationsOff()) return;
     const reminder = getCachedReminder();
     const now = new Date();
     if (!isDue(reminder, now)) return;
