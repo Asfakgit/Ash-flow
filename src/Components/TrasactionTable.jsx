@@ -653,21 +653,6 @@ function Transactions({
                           }`,
                         }}
                       />
-                      {closedDate !== undefined && (
-                        <Chip
-                          label={`Closed ${formatDateDisplay(closedDate)}`}
-                          size="small"
-                          sx={{
-                            fontWeight: 700,
-                            height: 20,
-                            fontSize: "0.62rem",
-                            borderRadius: "5px",
-                            backgroundColor: "rgba(148, 163, 184, 0.12)",
-                            color: "#94A3B8",
-                            border: "1px solid rgba(148, 163, 184, 0.25)",
-                          }}
-                        />
-                      )}
                       <Chip
                         label={methodVal || "Cash"}
                         size="small"
@@ -703,6 +688,21 @@ function Transactions({
                       >
                         {formatDateDisplay(dateVal)}
                       </Typography>
+                      {closedDate !== undefined && (
+                        <Chip
+                          label={`Closed ${formatDateDisplay(closedDate)}`}
+                          size="small"
+                          sx={{
+                            fontWeight: 700,
+                            height: 20,
+                            fontSize: "0.62rem",
+                            borderRadius: "5px",
+                            backgroundColor: "rgba(148, 163, 184, 0.12)",
+                            color: "#94A3B8",
+                            border: "1px solid rgba(148, 163, 184, 0.25)",
+                          }}
+                        />
+                      )}
                     </Box>
 
                     <Box display="flex" alignItems="center" gap={0.4}>

@@ -1,5 +1,5 @@
 // Bump when push/notification behaviour changes; the app and checks read it via "server_version".
-const ASHFLOW_SERVER_VERSION = "2026-12-03.badges-native";
+const ASHFLOW_SERVER_VERSION = "2026-12-03.reminder-1min";
 const DEFAULT_TAB = "transactions";
 const USERS_SHEET_NAME = "Users";
 const AUDIT_SHEET_NAME = "Audit_Logs";
@@ -1683,7 +1683,7 @@ function setupAshFlowSheets() {
 // One-time setup in the Apps Script editor:
 //   1. Project Settings → Script Properties → add FIREBASE_SERVICE_ACCOUNT
 //      with the full JSON of a Firebase service-account key.
-//   2. Run installReminderTrigger() once (it checks for due reminders every 5 minutes).
+//   2. Run installReminderTrigger() once (it checks for due reminders every minute).
 const REMINDERS_SHEET_NAME = "Reminders";
 const REMINDERS_HEADERS = [
   "username",
@@ -1822,21 +1822,41 @@ function handleGetReminder_(data) {
 }
 
 const REMINDER_LAST_RUN_KEY = "REMINDER_LAST_RUN";
+// How often the reminder check runs. Apps Script's shortest timer is 1 minute.
+const REMINDER_TRIGGER_MINUTES = 1;
+// Remembers which interval the installed trigger uses (triggers don't report it).
+const REMINDER_TRIGGER_INTERVAL_KEY = "REMINDER_TRIGGER_MINUTES";
+const REMINDER_TRIGGER_CACHE_KEY = "reminder_trigger_ok_" + REMINDER_TRIGGER_MINUTES;
+
+/** Replaces any sendDueReminders trigger with one at REMINDER_TRIGGER_MINUTES. */
+function createReminderTrigger_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "sendDueReminders") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("sendDueReminders").timeBased().everyMinutes(REMINDER_TRIGGER_MINUTES).create();
+  PropertiesService.getScriptProperties().setProperty(REMINDER_TRIGGER_INTERVAL_KEY, String(REMINDER_TRIGGER_MINUTES));
+  CacheService.getScriptCache().put(REMINDER_TRIGGER_CACHE_KEY, "1", 21600);
+}
 
 /**
- * Makes sure the 5-minute sendDueReminders trigger exists, creating it if it
- * was never installed or got deleted. Scheduled reminders (the ones that
+ * Makes sure the sendDueReminders trigger exists and runs every
+ * REMINDER_TRIGGER_MINUTES, (re)creating it if it was never installed, got
+ * deleted, or still uses an older interval. Scheduled reminders (the ones that
  * arrive while the app is closed) depend on it. Checked at most every 6 hours.
  */
 function ensureReminderTrigger_() {
   const cache = CacheService.getScriptCache();
-  if (cache.get("reminder_trigger_ok")) return true;
+  if (cache.get(REMINDER_TRIGGER_CACHE_KEY)) return true;
   try {
     const has = ScriptApp.getProjectTriggers().some(function (t) {
       return t.getHandlerFunction() === "sendDueReminders";
     });
-    if (!has) ScriptApp.newTrigger("sendDueReminders").timeBased().everyMinutes(5).create();
-    cache.put("reminder_trigger_ok", "1", 21600);
+    const interval = PropertiesService.getScriptProperties().getProperty(REMINDER_TRIGGER_INTERVAL_KEY);
+    if (!has || interval !== String(REMINDER_TRIGGER_MINUTES)) {
+      createReminderTrigger_();
+    } else {
+      cache.put(REMINDER_TRIGGER_CACHE_KEY, "1", 21600);
+    }
     return true;
   } catch (err) {
     Logger.log("Could not check/install the reminder trigger: " + err.message);
@@ -2247,13 +2267,104 @@ function sendReminderToUser_(user, reminder, sheet) {
   return { sent: sent, error: lastError, summary: summary, message: message };
 }
 
-/** Time-driven trigger: runs every 5 minutes and sends any reminder that is due. */
+/**
+ * Is this reminder row due right now? Returns { due, reason, todayKey, ... }.
+ * Shared by sendDueReminders and checkReminders so both decide the same way.
+ */
+function reminderDueCheck_(reminder, now) {
+  if (!reminder.username) return { due: false, reason: "no username" };
+  if (!reminder.enabled) return { due: false, reason: "reminder is switched off (enabled = FALSE)" };
+  if (!reminder.tokens.length) return { due: false, reason: "no device registered" };
+
+  let tz = reminder.timezone;
+  let todayKey;
+  try {
+    todayKey = Utilities.formatDate(now, tz, "dd/MM/yyyy");
+  } catch (e) {
+    tz = "Asia/Kolkata";
+    todayKey = Utilities.formatDate(now, tz, "dd/MM/yyyy");
+  }
+  const nowText = Utilities.formatDate(now, tz, "HH:mm");
+  const info = { todayKey: todayKey, tz: tz, nowText: nowText };
+  const result = function (due, reason) {
+    info.due = due;
+    info.reason = reason;
+    return info;
+  };
+
+  if (reminder.lastSentDate === todayKey) return result(false, "already sent today (last_sent_date = " + todayKey + ")");
+
+  // "u" gives ISO day 1 (Mon) … 7 (Sun); the app stores 0 (Sun) … 6 (Sat).
+  const weekday = Number(Utilities.formatDate(now, tz, "u")) % 7;
+  const allowed = reminder.days.split(",").filter(function (d) { return d !== ""; }).map(Number);
+  if (allowed.indexOf(weekday) === -1) return result(false, "today (day " + weekday + ") is not in days " + reminder.days);
+
+  const nowParts = nowText.split(":").map(Number);
+  const dueParts = reminder.time.split(":").map(Number);
+  const minutesLate = nowParts[0] * 60 + nowParts[1] - (dueParts[0] * 60 + dueParts[1]);
+  if (minutesLate < 0) return result(false, "not due yet (due " + reminder.time + ", now " + nowText + " " + tz + ")");
+  if (minutesLate > REMINDER_SEND_WINDOW_MINUTES) {
+    return result(false, "missed: more than " + REMINDER_SEND_WINDOW_MINUTES + " min after " + reminder.time + " (now " + nowText + " " + tz + ")");
+  }
+  return result(true, "due now (" + minutesLate + " min after " + reminder.time + ")");
+}
+
+/**
+ * Run from the Apps Script editor when a scheduled reminder doesn't arrive.
+ * The Execution log shows whether the 1-minute check is running and, for each
+ * member, why their reminder would or wouldn't be sent right now.
+ */
+function checkReminders() {
+  const lines = [];
+  const props = PropertiesService.getScriptProperties();
+  const triggers = ScriptApp.getProjectTriggers().filter(function (t) {
+    return t.getHandlerFunction() === "sendDueReminders";
+  });
+  lines.push(
+    "Reminder trigger: " + (triggers.length ? triggers.length + " installed" : "MISSING – run installReminderTrigger") +
+    " (interval setting: " + (props.getProperty(REMINDER_TRIGGER_INTERVAL_KEY) || "unknown – run installReminderTrigger") + " min)"
+  );
+  const lastRun = Number(props.getProperty(REMINDER_LAST_RUN_KEY)) || 0;
+  lines.push(
+    "Last check ran: " + (lastRun ? Math.round((Date.now() - lastRun) / 60000) + " min ago" : "never") +
+    (lastRun && Date.now() - lastRun > 10 * 60000 ? "  ← the trigger is NOT running" : "")
+  );
+  lines.push("Firebase key: " + (readFirebaseServiceAccount_().error || "OK"));
+
+  const rows = getRemindersSheet_().getDataRange().getValues();
+  const now = new Date();
+  for (let i = 1; i < rows.length; i++) {
+    const reminder = parseReminderRow_(rows[i], i + 1);
+    if (!reminder.username) continue;
+    const check = reminderDueCheck_(reminder, now);
+    const user = findUserByUsername_(reminder.username);
+    let blocked = "";
+    if (!user) blocked = " | BLOCKED: user not found in Users sheet";
+    else if (user.status !== "APPROVED") blocked = " | BLOCKED: account is " + user.status;
+    else if (user.featureControls.reminder === "off") blocked = " | BLOCKED: admin turned reminders off for this member";
+    const devices = reminder.tokens.map(function (t) { return t.platform || "?"; }).join(", ") || "none";
+    lines.push(
+      "@" + reminder.username + ": " + (reminder.enabled ? "ON" : "OFF") +
+      " at " + reminder.time + " " + reminder.timezone +
+      ", days " + reminder.days +
+      ", devices [" + devices + "]" +
+      ", last sent " + (reminder.lastSentDate || "never") +
+      " → " + check.reason + blocked
+    );
+  }
+  const msg = lines.join("\n");
+  Logger.log(msg);
+  return msg;
+}
+
+/** Time-driven trigger: runs every minute and sends any reminder that is due. */
 function sendDueReminders() {
   // Heartbeat: the app shows a warning if this hasn't run for a while.
   PropertiesService.getScriptProperties().setProperty(REMINDER_LAST_RUN_KEY, String(Date.now()));
   const lock = LockService.getScriptLock();
-  // Wait a little longer for a busy app request; a skipped run waits 5 more minutes.
-  if (!lock.tryLock(20000)) return;
+  // Wait briefly for a busy app request; a skipped run is retried a minute later.
+  // (Waiting counts against the daily trigger run-time limit, so keep it short.)
+  if (!lock.tryLock(10000)) return;
   try {
     if (!getFirebaseServiceAccount_()) return;
     const sheet = getRemindersSheet_();
@@ -2262,27 +2373,8 @@ function sendDueReminders() {
 
     for (let i = 1; i < rows.length; i++) {
       const reminder = parseReminderRow_(rows[i], i + 1);
-      if (!reminder.enabled || !reminder.tokens.length || !reminder.username) continue;
-
-      let tz = reminder.timezone;
-      let todayKey;
-      try {
-        todayKey = Utilities.formatDate(now, tz, "dd/MM/yyyy");
-      } catch (e) {
-        tz = "Asia/Kolkata";
-        todayKey = Utilities.formatDate(now, tz, "dd/MM/yyyy");
-      }
-      if (reminder.lastSentDate === todayKey) continue;
-
-      // "u" gives ISO day 1 (Mon) … 7 (Sun); the app stores 0 (Sun) … 6 (Sat).
-      const weekday = Number(Utilities.formatDate(now, tz, "u")) % 7;
-      const allowed = reminder.days.split(",").filter(function (d) { return d !== ""; }).map(Number);
-      if (allowed.indexOf(weekday) === -1) continue;
-
-      const nowParts = Utilities.formatDate(now, tz, "HH:mm").split(":").map(Number);
-      const dueParts = reminder.time.split(":").map(Number);
-      const minutesLate = nowParts[0] * 60 + nowParts[1] - (dueParts[0] * 60 + dueParts[1]);
-      if (minutesLate < 0 || minutesLate > REMINDER_SEND_WINDOW_MINUTES) continue;
+      const check = reminderDueCheck_(reminder, now);
+      if (!check.due) continue;
 
       const user = findUserByUsername_(reminder.username);
       if (!user || user.status !== "APPROVED") continue;
@@ -2293,8 +2385,8 @@ function sendDueReminders() {
       } catch (err) {
         Logger.log("Reminder for " + reminder.username + " failed: " + err.message);
       }
-      // Mark as sent even on failure so a broken token doesn't retry every 5 minutes.
-      reminder.lastSentDate = todayKey;
+      // Mark as sent even on failure so a broken token doesn't retry every minute.
+      reminder.lastSentDate = check.todayKey;
       writeReminder_(sheet, reminder);
     }
   } finally {
@@ -2730,15 +2822,11 @@ function chatNotificationPayload_(deviceToken, note) {
   };
 }
 
-/** Run once from the Apps Script editor to start the 5-minute reminder check. */
+/** Run once from the Apps Script editor to start the every-minute reminder check. */
 function installReminderTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === "sendDueReminders") ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger("sendDueReminders").timeBased().everyMinutes(5).create();
-  CacheService.getScriptCache().put("reminder_trigger_ok", "1", 21600);
+  createReminderTrigger_();
   getRemindersSheet_();
-  return "Reminder trigger installed (every 5 minutes).";
+  return "Reminder trigger installed (every " + REMINDER_TRIGGER_MINUTES + " minute(s)).";
 }
 
 // ==========================================

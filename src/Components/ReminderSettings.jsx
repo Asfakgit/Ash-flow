@@ -135,12 +135,12 @@ export default function ReminderSettings() {
     persist({ days }, days.length === 7 ? "Reminder every day." : `Reminder on ${days.length} days a week.`);
   };
 
-  // The server's 5-minute check sends scheduled reminders; it records each run.
+  // The server's every-minute check sends scheduled reminders; it records each run.
   const lastRun = reminder.server?.lastRunAt ? new Date(reminder.server.lastRunAt).getTime() : 0;
   const serverStalled =
     mode === "push" &&
     reminder.server &&
-    (!reminder.server.triggerOk || (lastRun && Date.now() - lastRun > 30 * 60 * 1000));
+    (!reminder.server.triggerOk || (lastRun && Date.now() - lastRun > 10 * 60 * 1000));
 
   // Only shown when something limits delivery; when push works there is nothing to explain.
   const deliveryNote =
