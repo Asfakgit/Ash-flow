@@ -1,12 +1,14 @@
 // App icon badge for unread chat messages.
 //
-// - Android app: the launcher badge comes from the chat notifications in the
-//   tray (the server puts each chat's unread count on its notification), so
-//   reading a chat removes that chat's notification and the badge follows.
+// - Android app: the APK draws each chat's notification with its unread count
+//   (AshFlowMessagingService / ChatNotifier) and sets the icon number directly
+//   on launchers that need it. Reading a chat removes that chat's notification,
+//   and leaving the app keeps one for every chat still unread.
 // - Web app (installed PWA on a computer, iPhone/iPad home-screen app): the
 //   Badging API sets the number directly; the service worker also sets it when
 //   a push arrives while Ash Flow is closed.
 import { Capacitor } from "@capacitor/core";
+import { setAndroidBadgeCount, showUnreadChatNotifications } from "./ReminderService";
 
 const CHAT_TAG = "chat_";
 
@@ -50,7 +52,21 @@ const clearWebChatNotifications = async (unreadByChat) => {
 export const syncChatBadge = (unreadByChat = {}) => {
   const total = Object.values(unreadByChat).reduce((sum, n) => sum + (Number(n) || 0), 0);
   const work = Capacitor.isNativePlatform()
-    ? clearNativeChatNotifications(unreadByChat)
+    ? Promise.all([clearNativeChatNotifications(unreadByChat), setAndroidBadgeCount(total)])
     : (setWebBadge(total), clearWebChatNotifications(unreadByChat));
   return Promise.resolve(work).catch(() => {});
+};
+
+/**
+ * Leaving the Android app: every chat that still has unread messages gets a
+ * quiet notification (if it has none), because Android only badges the icon
+ * while a notification is in the tray. Messages that arrived while the app was
+ * open would otherwise leave no badge at all.
+ * items = [{ chatId, title, body, count }]
+ */
+export const showUnreadOnLeave = (items = []) => {
+  if (!Capacitor.isNativePlatform()) return Promise.resolve();
+  const unread = items.filter((i) => i.count > 0);
+  const total = unread.reduce((sum, i) => sum + i.count, 0);
+  return Promise.all([showUnreadChatNotifications(unread), setAndroidBadgeCount(total)]).catch(() => {});
 };

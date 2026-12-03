@@ -1,3 +1,5 @@
+// Bump when push/notification behaviour changes; the app and checks read it via "server_version".
+const ASHFLOW_SERVER_VERSION = "2026-12-03.badges-native";
 const DEFAULT_TAB = "transactions";
 const USERS_SHEET_NAME = "Users";
 const AUDIT_SHEET_NAME = "Audit_Logs";
@@ -301,6 +303,11 @@ function doPost(e) {
 
     if (action === "notify_chat") {
       return handleNotifyChat_(data);
+    }
+
+    // Which code this deployment runs (no data, no login needed).
+    if (action === "server_version") {
+      return json_({ success: true, version: ASHFLOW_SERVER_VERSION });
     }
 
     // ==========================================
@@ -1882,11 +1889,15 @@ function handleRegisterPushToken_(data) {
   const found = findReminder_(user.username);
   const reminder = found.reminder || defaultReminder_(user.username);
   reminder.tokens = (reminder.tokens || []).filter(function (t) { return t.token !== pushToken; });
-  reminder.tokens.push({
+  const entry = {
     token: pushToken,
     platform: String(data.platform || "web"),
     updatedAt: new Date().toISOString(),
-  });
+  };
+  // New Android builds draw chat notifications themselves (with the unread count),
+  // so they get chat pushes as data. Older builds keep normal notifications.
+  if (String(data.capabilities || "").split(",").indexOf("chat_native_v1") !== -1) entry.nativeChat = true;
+  reminder.tokens.push(entry);
   // Keep the 5 most recent devices.
   reminder.tokens = reminder.tokens.slice(-5);
   writeReminder_(found.sheet, reminder);
@@ -2042,29 +2053,18 @@ function buildDailySummary_(user, timezone) {
   };
 }
 
-function listNames_(names) {
-  if (names.length <= 2) return names.join(", ");
-  return names.slice(0, 2).join(", ") + " +" + (names.length - 2);
-}
-
 function formatReminderMessage_(summary, timezone) {
   const t = summary.today;
   const dayLabel = Utilities.formatDate(new Date(), timezone, "d MMM");
-  const lines = [];
-  if (t.count === 0) {
-    lines.push("No new entries today.");
-  } else {
-    if (t.lent > 0) lines.push("Lent " + formatRupees_(t.lent) + " → " + listNames_(t.lentTo));
-    if (t.borrowed > 0) lines.push("Borrowed " + formatRupees_(t.borrowed) + " ← " + listNames_(t.borrowedFrom));
-    if (t.received > 0) lines.push("Got back " + formatRupees_(t.received));
-    if (t.paid > 0) lines.push("Paid back " + formatRupees_(t.paid));
-  }
-  lines.push(
-    "To get back " + formatRupees_(summary.totals.toGet) + " · You owe " + formatRupees_(summary.totals.toPay)
-  );
+  // One short line: the lock screen shows no amounts or names, and tapping
+  // opens the full day summary in the app.
+  const body =
+    t.count === 0
+      ? "No new entries today"
+      : t.count + (t.count === 1 ? " entry" : " entries") + " today · Tap to view";
   return {
     title: "Today's summary · " + dayLabel,
-    body: lines.join("\n"),
+    body: body,
   };
 }
 
@@ -2581,7 +2581,7 @@ function handleNotifyChat_(data) {
       totalUnread: Math.max(chatUnread, totals[uid] || 0),
     };
     (tokensByUser[accountsByUid[uid].username] || []).forEach(function (t) {
-      if (sendChatPush_(account, pushToken, t.token, badgeNote)) sent += 1;
+      if (sendChatPush_(account, pushToken, t, badgeNote)) sent += 1;
     });
   });
   return json_({ success: true, sent: sent });
@@ -2654,8 +2654,42 @@ function totalUnreadByUid_(account, headers, uids) {
   return totals;
 }
 
-function sendChatPush_(account, accessToken, deviceToken, note) {
-  const payload = {
+function sendChatPush_(account, accessToken, device, note) {
+  const deviceToken = device.token;
+  const payload = device.nativeChat
+    ? {
+        // Data only: the Ash Flow Android app builds the notification itself and
+        // sets the unread count in the ways each phone's launcher reads it.
+        message: {
+          token: deviceToken,
+          data: {
+            type: "chat_message",
+            chatId: note.chatId,
+            title: note.title,
+            body: note.body,
+            badge: String(note.totalUnread || 0),
+            chatUnread: String(note.chatUnread || 1),
+          },
+          android: { priority: "HIGH", ttl: "86400s" },
+        },
+      }
+    : chatNotificationPayload_(deviceToken, note);
+  const res = UrlFetchApp.fetch(
+    "https://fcm.googleapis.com/v1/projects/" + account.project_id + "/messages:send",
+    {
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + accessToken },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true,
+    }
+  );
+  return res.getResponseCode() < 300;
+}
+
+/** Normal notification push (web, iPhone, and Android builds older than the native chat notifier). */
+function chatNotificationPayload_(deviceToken, note) {
+  return {
     message: {
       token: deviceToken,
       notification: { title: note.title, body: note.body },
@@ -2694,17 +2728,6 @@ function sendChatPush_(account, accessToken, deviceToken, note) {
       },
     },
   };
-  const res = UrlFetchApp.fetch(
-    "https://fcm.googleapis.com/v1/projects/" + account.project_id + "/messages:send",
-    {
-      method: "post",
-      contentType: "application/json",
-      headers: { Authorization: "Bearer " + accessToken },
-      payload: JSON.stringify(payload),
-      muteHttpExceptions: true,
-    }
-  );
-  return res.getResponseCode() < 300;
 }
 
 /** Run once from the Apps Script editor to start the 5-minute reminder check. */

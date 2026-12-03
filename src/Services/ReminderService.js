@@ -16,6 +16,7 @@ import {
 } from "./SheetService";
 
 export const PUSH_TOKEN_KEY = "ashflow_push_token";
+const PUSH_CAPS_KEY = "ashflow_push_caps";
 const SETTINGS_KEY_PREFIX = "ashflow_reminder_";
 const LOCAL_FIRED_KEY_PREFIX = "ashflow_reminder_fired_";
 const SEND_WINDOW_MINUTES = 90;
@@ -340,9 +341,17 @@ const registerDevice = async (prompt) => {
         : await getWebPushToken(prompt);
     if (!result.ok) return { ...result, mode };
 
-    if (result.token !== getStoredPushToken() || prompt) {
-      const data = await postAuthed({ action: "register_push_token", pushToken: result.token, platform });
+    // What this build can do, so the server picks the right push format.
+    const capabilities = await getPushCapabilities();
+    if (result.token !== getStoredPushToken() || prompt || safeGet(PUSH_CAPS_KEY) !== capabilities) {
+      const data = await postAuthed({
+        action: "register_push_token",
+        pushToken: result.token,
+        platform,
+        capabilities,
+      });
       safeSet(PUSH_TOKEN_KEY, result.token);
+      safeSet(PUSH_CAPS_KEY, capabilities);
       cacheReminder({ ...getCachedReminder(), ...data.reminder });
     }
     return { ok: true, mode };
@@ -371,16 +380,13 @@ export const unregisterThisDevice = async () => {
   safeSet(PUSH_TOKEN_KEY, null);
 };
 
-// ---------- Android: delivery while the app is closed ----------
+// ---------- Android: native notification helper ----------
 
 // Native helper in android/app (BackgroundPlugin.java). Older APKs don't have
-// it; every call then fails quietly and the UI hides the option.
+// it; every call then fails quietly.
 const AshFlowBackground = registerPlugin("AshFlowBackground");
 
-/**
- * Android only: { unrestricted, manufacturer } — whether Android may hold back
- * Ash Flow's notifications while it is closed. null elsewhere or on old builds.
- */
+/** Android only: what this APK can do ({ chatNotifications }). null elsewhere or on old builds. */
 export const getBackgroundDeliveryStatus = async () => {
   if (getReminderPlatform() !== "android") return null;
   try {
@@ -390,22 +396,32 @@ export const getBackgroundDeliveryStatus = async () => {
   }
 };
 
-/** Opens Android's "allow background" prompt (or App info when that isn't possible). */
-export const requestBackgroundDelivery = async () => {
+/**
+ * "chat_native_v1" when this Android build draws chat notifications itself
+ * (with the unread count); "" elsewhere and on older APKs.
+ */
+const getPushCapabilities = async () => {
+  const status = await getBackgroundDeliveryStatus();
+  return status?.chatNotifications ? "chat_native_v1" : "";
+};
+
+/** Android: posts quiet notifications for unread chats with none in the tray. */
+export const showUnreadChatNotifications = async (items) => {
+  if (getReminderPlatform() !== "android" || !items.length) return;
   try {
-    await AshFlowBackground.requestUnrestricted();
-    return true;
+    await AshFlowBackground.showUnreadChats({ items });
   } catch {
-    return false;
+    // Older APK without this method
   }
 };
 
-export const openAndroidAppSettings = async () => {
+/** Android: icon number for launchers that take it directly (Huawei, Honor, Vivo, …). */
+export const setAndroidBadgeCount = async (count) => {
+  if (getReminderPlatform() !== "android") return;
   try {
-    await AshFlowBackground.openAppSettings();
-    return true;
+    await AshFlowBackground.setBadgeCount({ count });
   } catch {
-    return false;
+    // Older APK without this method
   }
 };
 
@@ -515,23 +531,13 @@ export const buildDaySummary = (transactions = getCachedTransactions(), dayKey =
   return { date: todayKey, today, totals: { toGet, toPay, net: toGet - toPay } };
 };
 
-const listNames = (names) =>
-  names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
-
 export const formatReminderMessage = (summary, now = new Date()) => {
   const t = summary.today;
-  const lines = [];
-  if (t.count === 0) {
-    lines.push("No new entries today.");
-  } else {
-    if (t.lent > 0) lines.push(`Lent ${formatRupees(t.lent)} → ${listNames(t.lentTo)}`);
-    if (t.borrowed > 0) lines.push(`Borrowed ${formatRupees(t.borrowed)} ← ${listNames(t.borrowedFrom)}`);
-    if (t.received > 0) lines.push(`Got back ${formatRupees(t.received)}`);
-    if (t.paid > 0) lines.push(`Paid back ${formatRupees(t.paid)}`);
-  }
-  lines.push(`To get back ${formatRupees(summary.totals.toGet)} · You owe ${formatRupees(summary.totals.toPay)}`);
+  // Same short line as the server's push (see formatReminderMessage_ in .code.gs).
+  const body =
+    t.count === 0 ? "No new entries today" : `${t.count} ${t.count === 1 ? "entry" : "entries"} today · Tap to view`;
   const day = now.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  return { title: `Today's summary · ${day}`, body: lines.join("\n"), date: summary.date };
+  return { title: `Today's summary · ${day}`, body, date: summary.date };
 };
 
 const showLocalNotification = async (message) => {

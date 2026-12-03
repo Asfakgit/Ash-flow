@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Typography, Switch, Button, CircularProgress } from "@mui/material";
+import { Box, Typography, Switch, CircularProgress } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
-import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import {
   getCachedReminder,
   fetchReminder,
@@ -11,7 +10,6 @@ import {
   getNotificationPermission,
   getDeliveryMode,
   getReminderPlatform,
-  sendTestReminder,
   getIOSInfo,
   areNotificationsOff,
   NOTIFICATIONS_CHANGED_EVENT,
@@ -55,7 +53,6 @@ export default function ReminderSettings() {
   const [reminder, setReminder] = useState(getCachedReminder);
   const [permission, setPermission] = useState("default");
   const [busy, setBusy] = useState(false);
-  const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState(null);
   const [notificationsOff, setNotificationsOff] = useState(areNotificationsOff);
   const saveTimer = useRef(null);
@@ -138,34 +135,6 @@ export default function ReminderSettings() {
     persist({ days }, days.length === 7 ? "Reminder every day." : `Reminder on ${days.length} days a week.`);
   };
 
-  const handleTest = async () => {
-    if (notificationsOff) {
-      setStatus({ tone: "error", text: "Notifications are off on this device. Turn them on above first." });
-      return;
-    }
-    setTesting(true);
-    setStatus(null);
-    try {
-      if (permission !== "granted" && platform !== "desktop") {
-        const reg = await registerThisDevice({ prompt: true });
-        setPermission(await getNotificationPermission());
-        if (!reg.ok) {
-          setStatus({ tone: "error", text: reasonText(reg) });
-          return;
-        }
-      }
-      const res = await sendTestReminder();
-      setStatus({
-        tone: "ok",
-        text: res.via === "push" ? "Test sent. It should arrive in a few seconds." : "Test notification shown.",
-      });
-    } catch (err) {
-      setStatus({ tone: "error", text: err.message });
-    } finally {
-      setTesting(false);
-    }
-  };
-
   // The server's 5-minute check sends scheduled reminders; it records each run.
   const lastRun = reminder.server?.lastRunAt ? new Date(reminder.server.lastRunAt).getTime() : 0;
   const serverStalled =
@@ -180,7 +149,7 @@ export default function ReminderSettings() {
       : permission === "denied"
       ? "Notifications are blocked on this device. Allow them in your phone settings to get the reminder."
       : serverStalled
-      ? "Scheduled reminders are paused on the server, so only the test works right now. Ask the admin to open Apps Script and run installReminderTrigger once."
+      ? "Scheduled reminders are paused on the server. Ask the admin to open Apps Script and run installReminderTrigger once."
       : mode === "push"
       ? ""
       : platform === "desktop"
@@ -330,24 +299,14 @@ export default function ReminderSettings() {
             </Box>
           </Box>
 
-          {/* Test + a note only when delivery is limited */}
-          <Box sx={{ ...rowSx, flexDirection: "column", alignItems: "stretch", gap: 0.75 }}>
-            {deliveryNote && (
+          {/* A note only when delivery is limited */}
+          {deliveryNote && (
+            <Box sx={rowSx}>
               <Typography sx={{ fontSize: "0.72rem", color: theme.palette.warning.main, lineHeight: 1.4 }}>
                 {deliveryNote}
               </Typography>
-            )}
-            <Button
-              fullWidth
-              variant="outlined"
-              onClick={handleTest}
-              disabled={testing}
-              startIcon={testing ? <CircularProgress size={14} /> : <SendRoundedIcon sx={{ fontSize: 16 }} />}
-              sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.82rem", borderRadius: 2, py: 0.6 }}
-            >
-              Send a test notification
-            </Button>
-          </Box>
+            </Box>
+          )}
         </>
       )}
 

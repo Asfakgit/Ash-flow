@@ -111,8 +111,7 @@ function ReminderArt() {
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Txt size={0.6} color={theme.palette.text.secondary}>ASH FLOW · 9:00 PM</Txt>
           <Txt size={0.78} weight={800} color={theme.palette.text.primary}>Today's summary · 1 Dec</Txt>
-          <Txt size={0.66} color={theme.palette.text.secondary}>Lent ₹500 → Nazim</Txt>
-          <Txt size={0.66} weight={700} color={GET_GREEN}>To get back ₹2,945</Txt>
+          <Txt size={0.66} color={theme.palette.text.secondary}>2 entries today · Tap to view</Txt>
         </Box>
       </Panel>
     </Frame>

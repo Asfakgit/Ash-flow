@@ -1,66 +1,61 @@
 package com.ashflow.money;
 
 import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
-import android.os.Build;
-import android.os.PowerManager;
-import android.provider.Settings;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONObject;
 
 /**
- * Lets the app check whether Android may hold back its notifications while it
- * is closed (battery optimisation), and open the setting that allows them.
- * Many phones stop push delivery to "optimised" apps once they're swiped away.
+ * Native helpers for Ash Flow's notifications: reports what this build can do,
+ * posts quiet notifications for unread chats, and sets the app icon number.
+ * It never asks the user for anything.
  */
 @CapacitorPlugin(name = "AshFlowBackground")
 public class BackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void status(PluginCall call) {
-        Context context = getContext();
-        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        boolean unrestricted = pm != null && pm.isIgnoringBatteryOptimizations(context.getPackageName());
         JSObject result = new JSObject();
-        result.put("unrestricted", unrestricted);
-        result.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
+        // This build builds chat notifications itself (the server then sends chat pushes as data).
+        result.put("chatNotifications", true);
         call.resolve(result);
     }
 
-    /** Shows Android's "Let Ash Flow run in the background?" dialog (falls back to App info). */
+    /**
+     * Posts quiet notifications for unread chats that have none in the tray, so
+     * the app icon badge matches what's unread after you leave the app.
+     * items: [{ chatId, title, body, count }]
+     */
     @PluginMethod
-    public void requestUnrestricted(PluginCall call) {
+    public void showUnreadChats(PluginCall call) {
+        JSArray items = call.getArray("items", new JSArray());
         Context context = getContext();
+        int posted = 0;
         try {
-            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-            intent.setData(Uri.parse("package:" + context.getPackageName()));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                String chatId = item.optString("chatId", "");
+                if (chatId.isEmpty() || ChatNotifier.isShowing(context, chatId)) continue;
+                ChatNotifier.show(context, chatId, item.optString("title", "Ash Flow"), item.optString("body", ""), item.optInt("count", 1), true);
+                posted++;
+            }
         } catch (Exception e) {
-            openAppDetails(context);
+            call.reject("Couldn't show unread chats: " + e.getMessage());
+            return;
         }
-        call.resolve();
+        JSObject result = new JSObject();
+        result.put("posted", posted);
+        call.resolve(result);
     }
 
-    /** Opens Ash Flow's App info page (battery, notifications, autostart on some phones). */
+    /** Sets the number on the app icon for launchers that take it directly (0 clears). */
     @PluginMethod
-    public void openAppSettings(PluginCall call) {
-        openAppDetails(getContext());
+    public void setBadgeCount(PluginCall call) {
+        ChatNotifier.applyLauncherBadge(getContext(), call.getInt("count", 0));
         call.resolve();
-    }
-
-    private void openAppDetails(Context context) {
-        try {
-            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-            intent.setData(Uri.parse("package:" + context.getPackageName()));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
-        } catch (Exception ignored) {
-            // No settings app: nothing to open
-        }
     }
 }

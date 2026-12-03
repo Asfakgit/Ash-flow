@@ -19,6 +19,7 @@ import {
 import { Snackbar, Alert } from "@mui/material";
 import {
   chatIdFor,
+  conversationName,
   cooldownDaysLeft,
   otherMember,
   toDate,
@@ -28,7 +29,7 @@ import { ChatContext } from "./hooks";
 import { ThemeContext } from "../../ThemeContext";
 import { firebaseConfig } from "../../firebaseConfig";
 import { OPEN_CHAT_EVENT, takePendingChatOpen } from "../../Services/ReminderService";
-import { syncChatBadge } from "../../Services/BadgeService";
+import { syncChatBadge, showUnreadOnLeave } from "../../Services/BadgeService";
 
 const ChatScreen = lazy(() => import("./components/ChatScreen"));
 
@@ -249,7 +250,7 @@ export function ChatProvider({ currentUser, children }) {
       .join(",");
   }, [conversations, uid, chats, groups]);
   useEffect(() => {
-    if (unreadKey === null) return undefined;
+    if (unreadKey === null) return;
     const unreadByChat = Object.fromEntries(
       unreadKey
         .split(",")
@@ -259,12 +260,38 @@ export function ChatProvider({ currentUser, children }) {
           return [pair.slice(0, at), Number(pair.slice(at + 1))];
         })
     );
+    // Runs whenever the live unread counts change (also when a chat is read on
+    // another device), so it never acts on an old snapshot.
     syncChatBadge(unreadByChat);
-    // Back from the background: chats read on another device drop their notification.
-    const onVisible = () => document.visibilityState === "visible" && syncChatBadge(unreadByChat);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [unreadKey]);
+  // Android: leaving the app keeps a notification (and so an icon badge) for
+  // every chat that still has unread messages, including ones that arrived
+  // while the app was open.
+  const unreadItemsRef = useRef([]);
+  useEffect(() => {
+    unreadItemsRef.current = uid
+      ? conversations
+          .map((c) => {
+            const count = Number(c.unread?.[uid]) || 0;
+            return {
+              chatId: c.id,
+              title: conversationName(c, uid, profiles),
+              body: c.lastMessage || `${count} new ${count === 1 ? "message" : "messages"}`,
+              count,
+            };
+          })
+          .filter((item) => item.count > 0)
+      : [];
+  }, [conversations, uid, profiles]);
+  useEffect(() => {
+    if (!username) return undefined;
+    const onHide = () => {
+      if (document.visibilityState === "hidden") showUnreadOnLeave(unreadItemsRef.current);
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [username]);
+
   // Signed out or chat turned off: no badge and no chat notifications left behind.
   useEffect(() => {
     if (!username) return undefined;

@@ -29,9 +29,9 @@ const FEATURES = [
     description: "An evening notification that sums up your day.",
     howItWorks: [
       "Pick a time and the days you want it.",
-      "Get today's entries and your totals in one notification.",
+      "Get one short line about today; tap it to see the full summary.",
     ],
-    example: "“Lent ₹500 → Nazim · To get back ₹2,945”",
+    example: "“Today's summary · 2 entries today”",
     goodFor: "A quick end-of-day check.",
     whereOn: "Set the time and days under Daily reminder in Settings.",
     status: (v) => (v === "off" ? "locked" : "on"),
