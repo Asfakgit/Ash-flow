@@ -360,7 +360,7 @@ export default function SettingsModal({
                     bgcolor: isUserPremium(userObj)
                       ? "rgba(229, 193, 88, 0.18)"
                       : `${theme.palette.primary.main}22`,
-                    color: isUserPremium(userObj) ? "#F5D77F" : theme.palette.primary.main,
+                    color: isUserPremium(userObj) ? "premium.main" : theme.palette.primary.main,
                     fontWeight: 900,
                     fontSize: "1.3rem",
                   }}
@@ -449,7 +449,7 @@ export default function SettingsModal({
                   label="PREMIUM"
                   icon={
                     <WorkspacePremiumIcon
-                      sx={{ fontSize: "13px !important", color: "#F5D77F !important" }}
+                      sx={{ fontSize: "13px !important", color: `${theme.palette.premium.main} !important` }}
                     />
                   }
                   sx={{
@@ -457,7 +457,7 @@ export default function SettingsModal({
                     fontSize: "0.62rem",
                     fontWeight: 800,
                     backgroundColor: "rgba(229, 193, 88, 0.2)",
-                    color: "#F5D77F",
+                    color: "premium.main",
                     border: "1px solid rgba(229, 193, 88, 0.45)",
                   }}
                 />
@@ -489,10 +489,10 @@ export default function SettingsModal({
 
               {isUserPremium(userObj) && (userObj?.subscription?.expiresAt || userObj?.premiumExpiresAt) && (
                 <Box display="flex" alignItems="center" gap={0.5}>
-                  <AccessTimeIcon sx={{ fontSize: 13, color: "#E5C158" }} />
+                  <AccessTimeIcon sx={{ fontSize: 13, color: "premium.icon" }} />
                   <Typography
                     variant="caption"
-                    sx={{ color: "#F5D77F", fontWeight: 700, fontSize: "0.72rem" }}
+                    sx={{ color: "premium.main", fontWeight: 700, fontSize: "0.72rem" }}
                   >
                     Valid until: {new Date(userObj.subscription?.expiresAt || userObj?.premiumExpiresAt).toLocaleDateString()}
                   </Typography>
@@ -546,11 +546,11 @@ export default function SettingsModal({
             }}
           >
             <Box display="flex" alignItems="center" gap={1} mb={0.4}>
-              <WorkspacePremiumIcon sx={{ fontSize: 20, color: "#E5C158" }} />
+              <WorkspacePremiumIcon sx={{ fontSize: 20, color: "premium.icon" }} />
               <Typography
                 variant="subtitle2"
                 fontWeight="800"
-                sx={{ color: theme.palette.mode === "dark" ? "#F5D77F" : "#B7791F" }}
+                sx={{ color: "premium.main" }}
               >
                 Get Premium
               </Typography>

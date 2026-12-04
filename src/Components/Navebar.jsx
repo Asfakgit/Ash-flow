@@ -167,7 +167,7 @@ function Navbar({
                         display: "inline-flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        color: "#E5C158",
+                        color: "premium.icon",
                         ml: "6px !important",
                         mr: "-2px !important",
                         filter: "drop-shadow(0 0 3px rgba(229, 193, 88, 0.6))",
@@ -190,14 +190,16 @@ function Navbar({
                   cursor: "default",
                   userSelect: "none",
                   background: isPremium
-                    ? "linear-gradient(135deg, rgba(229, 193, 88, 0.12) 0%, rgba(25, 25, 30, 0.8) 100%)"
+                    ? theme.palette.mode === "dark"
+                      ? "linear-gradient(135deg, rgba(229, 193, 88, 0.12) 0%, rgba(25, 25, 30, 0.8) 100%)"
+                      : "linear-gradient(135deg, rgba(229, 193, 88, 0.22) 0%, rgba(255, 255, 255, 0.9) 100%)"
                     : theme.palette.mode === "dark"
                     ? "rgba(255, 255, 255, 0.05)"
                     : "rgba(0, 0, 0, 0.05)",
                   border: isPremium
                     ? "1px solid rgba(229, 193, 88, 0.35)"
                     : `1px solid ${theme.palette.divider}`,
-                  color: isPremium ? "#F5D77F" : theme.palette.text.primary,
+                  color: isPremium ? "premium.main" : theme.palette.text.primary,
                   boxShadow: isPremium ? "0 0 10px rgba(229, 193, 88, 0.12)" : "none",
                 }}
               />

@@ -902,11 +902,11 @@ export default function AdminUserModal({
       return (
         <Chip
           size="small"
-          icon={<WorkspacePremiumIcon sx={{ fontSize: '15px !important', color: '#F5D77F !important' }} />}
+          icon={<WorkspacePremiumIcon sx={{ fontSize: '15px !important', color: `${theme.palette.premium.main} !important` }} />}
           label={`PREMIUM${daysRemainingText}`}
           sx={{
             backgroundColor: 'rgba(229, 193, 88, 0.18)',
-            color: '#F5D77F',
+            color: 'premium.main',
             fontWeight: 800,
             fontSize: '0.72rem',
             border: '1px solid rgba(229, 193, 88, 0.45)',
@@ -1044,7 +1044,7 @@ export default function AdminUserModal({
               width: 42,
               height: 42,
               bgcolor: u.isPremiumActive ? 'rgba(229, 193, 88, 0.18)' : 'rgba(127, 127, 127, 0.15)',
-              color: u.isPremiumActive ? '#F5D77F' : 'text.primary',
+              color: u.isPremiumActive ? 'premium.main' : 'text.primary',
               fontWeight: 800,
               fontSize: '0.95rem',
               border: u.isPremiumActive
@@ -1062,7 +1062,7 @@ export default function AdminUserModal({
                 fontWeight: 800,
                 fontSize: '0.95rem',
                 lineHeight: 1.25,
-                color: u.isPremiumActive ? '#F5D77F' : 'text.primary',
+                color: u.isPremiumActive ? 'premium.main' : 'text.primary',
               }}
             >
               {u.fullName || u.username}
@@ -1326,10 +1326,10 @@ export default function AdminUserModal({
               size="small"
               variant="outlined"
               onClick={() => openAuditModal(null)}
-              startIcon={<ReceiptLongIcon sx={{ color: '#E5C158' }} />}
+              startIcon={<ReceiptLongIcon sx={{ color: 'premium.icon' }} />}
               sx={{
                 borderColor: 'rgba(229, 193, 88, 0.45)',
-                color: '#F5D77F',
+                color: 'premium.main',
                 fontWeight: 700,
                 fontSize: '0.8rem',
                 textTransform: 'none',
@@ -1338,7 +1338,7 @@ export default function AdminUserModal({
                 py: 0.65,
                 background: 'rgba(229, 193, 88, 0.06)',
                 '&:hover': {
-                  borderColor: '#E5C158',
+                  borderColor: 'premium.icon',
                   background: 'rgba(229, 193, 88, 0.15)',
                 },
               }}
@@ -1533,15 +1533,15 @@ export default function AdminUserModal({
             }}
           >
             <Box display="flex" alignItems="center" justifyContent="space-between" mb={1}>
-              <Typography variant="caption" sx={{ color: '#F5D77F', fontWeight: 800 }}>
+              <Typography variant="caption" sx={{ color: 'premium.main', fontWeight: 800 }}>
                 {isMobile ? 'PREMIUM' : 'ACTIVE PREMIUM'}
               </Typography>
-              <WorkspacePremiumIcon sx={{ fontSize: 20, color: '#E5C158' }} />
+              <WorkspacePremiumIcon sx={{ fontSize: 20, color: 'premium.icon' }} />
             </Box>
             <Typography
               variant="h4"
               fontWeight="800"
-              sx={{ color: '#F5D77F', letterSpacing: '-0.02em', mb: 0.5 }}
+              sx={{ color: 'premium.main', letterSpacing: '-0.02em', mb: 0.5 }}
             >
               {premiumStats.active}{' '}
               <span style={{ fontSize: '0.85rem', color: theme.palette.text.secondary }}>
@@ -1742,7 +1742,7 @@ export default function AdminUserModal({
                       : 'none',
                     transition: 'all 0.25s ease',
                     '&:hover': {
-                      borderColor: u.isPremiumActive ? '#E5C158' : theme.palette.primary.main,
+                      borderColor: u.isPremiumActive ? 'premium.icon' : theme.palette.primary.main,
                       boxShadow: u.isPremiumActive
                         ? '0 6px 22px rgba(229, 193, 88, 0.16)'
                         : `0 6px 20px ${theme.palette.primary.main}1A`,
@@ -1766,9 +1766,9 @@ export default function AdminUserModal({
                             ? 'rgba(229, 193, 88, 0.18)'
                             : u.role === 'ADMIN'
                             ? 'rgba(16, 185, 129, 0.18)'
-                            : 'rgba(255, 255, 255, 0.08)',
+                            : theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
                           color: u.isPremiumActive
-                            ? '#F5D77F'
+                            ? 'premium.main'
                             : u.role === 'ADMIN'
                             ? '#10b981'
                             : 'text.primary',
@@ -1793,7 +1793,7 @@ export default function AdminUserModal({
                             variant="subtitle1"
                             fontWeight="800"
                             sx={{
-                              color: u.isPremiumActive ? '#F5D77F' : 'text.primary',
+                              color: u.isPremiumActive ? 'premium.main' : 'text.primary',
                               lineHeight: 1.2,
                             }}
                           >
@@ -1864,7 +1864,7 @@ export default function AdminUserModal({
 
                         {(u.isPremiumActive || u.premiumPlan || Number(u.premiumAmountPaid) > 0) && (
                           <Box display="flex" alignItems="center" gap={1.5} mt={0.6} flexWrap="wrap">
-                            <Typography variant="caption" sx={{ color: '#F5D77F', fontWeight: 700 }}>
+                            <Typography variant="caption" sx={{ color: 'premium.main', fontWeight: 700 }}>
                               Plan: {u.premiumPlan || 'Active'}
                             </Typography>
                             {u.premiumAmountPaid && (
@@ -1960,10 +1960,10 @@ export default function AdminUserModal({
                             variant="outlined"
                             disabled={actionLoading}
                             onClick={() => openSubscriptionModal(u, u.isPremiumActive ? 'EXTEND' : 'ACTIVATE')}
-                            startIcon={<WorkspacePremiumIcon sx={{ color: '#E5C158', fontSize: 16 }} />}
+                            startIcon={<WorkspacePremiumIcon sx={{ color: 'premium.icon', fontSize: 16 }} />}
                             sx={{
                               borderColor: 'rgba(229, 193, 88, 0.5)',
-                              color: '#F5D77F',
+                              color: 'premium.main',
                               fontWeight: 700,
                               textTransform: 'none',
                               borderRadius: 1.5,
@@ -1971,7 +1971,7 @@ export default function AdminUserModal({
                               px: 1.4,
                               background: 'rgba(229, 193, 88, 0.08)',
                               '&:hover': {
-                                borderColor: '#E5C158',
+                                borderColor: 'premium.icon',
                                 background: 'rgba(229, 193, 88, 0.18)',
                               },
                             }}
@@ -1984,10 +1984,10 @@ export default function AdminUserModal({
                               size="small"
                               variant="outlined"
                               onClick={() => openAuditModal(u)}
-                              startIcon={<ReceiptLongIcon sx={{ color: '#E5C158', fontSize: 15 }} />}
+                              startIcon={<ReceiptLongIcon sx={{ color: 'premium.icon', fontSize: 15 }} />}
                               sx={{
                                 borderColor: 'rgba(229, 193, 88, 0.35)',
-                                color: '#F5D77F',
+                                color: 'premium.main',
                                 fontWeight: 700,
                                 textTransform: 'none',
                                 borderRadius: 1.5,
@@ -1995,7 +1995,7 @@ export default function AdminUserModal({
                                 px: 1.2,
                                 background: 'rgba(229, 193, 88, 0.04)',
                                 '&:hover': {
-                                  borderColor: '#E5C158',
+                                  borderColor: 'premium.icon',
                                   background: 'rgba(229, 193, 88, 0.14)',
                                 },
                               }}
@@ -2177,7 +2177,7 @@ export default function AdminUserModal({
             openSubscriptionModal(null, 'ACTIVATE');
           }}
         >
-          <ListItemIcon><PaymentsIcon fontSize="small" sx={{ color: '#E5C158' }} /></ListItemIcon>
+          <ListItemIcon><PaymentsIcon fontSize="small" sx={{ color: 'premium.icon' }} /></ListItemIcon>
           <ListItemText>Record a payment</ListItemText>
         </MenuItem>
         <MenuItem
@@ -2315,7 +2315,7 @@ export default function AdminUserModal({
             ...(isMobile && { borderBottom: `1px solid ${theme.palette.divider}`, py: 1.5, px: 2 }),
           }}
         >
-          <PaymentsIcon sx={{ color: '#E5C158' }} />
+          <PaymentsIcon sx={{ color: 'premium.icon' }} />
           <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
             {isMobile
               ? subscriptionModal.action === 'EXTEND'
@@ -2379,7 +2379,7 @@ export default function AdminUserModal({
                   <Typography variant="body2" color="text.secondary">
                     {isMobile ? 'Member' : 'Member Receiving Subscription:'}
                   </Typography>
-                  <Typography variant="subtitle2" fontWeight="800" sx={{ color: '#F5D77F', overflowWrap: 'anywhere' }}>
+                  <Typography variant="subtitle2" fontWeight="800" sx={{ color: 'premium.main', overflowWrap: 'anywhere' }}>
                     {subscriptionModal.user?.fullName || subscriptionModal.user?.username} (@{subscriptionModal.user?.username})
                   </Typography>
                 </Box>
@@ -2391,7 +2391,7 @@ export default function AdminUserModal({
                     height: 22,
                     fontSize: '0.7rem',
                     backgroundColor: 'rgba(229, 193, 88, 0.15)',
-                    color: '#F5D77F',
+                    color: 'premium.main',
                   }}
                 />
               </Box>
@@ -2444,7 +2444,7 @@ export default function AdminUserModal({
                           : 'rgba(0, 0, 0, 0.02)',
                         transition: 'all 0.2s ease',
                         '&:hover': {
-                          borderColor: '#E5C158',
+                          borderColor: 'premium.icon',
                           background: 'rgba(229, 193, 88, 0.08)',
                         },
                       }}
@@ -2452,7 +2452,7 @@ export default function AdminUserModal({
                       <Typography
                         variant="subtitle2"
                         fontWeight={isSel ? 800 : 700}
-                        sx={{ color: isSel ? '#F5D77F' : 'text.primary', fontSize: '0.85rem' }}
+                        sx={{ color: isSel ? 'premium.main' : 'text.primary', fontSize: '0.85rem' }}
                       >
                         {plan.label}
                       </Typography>
@@ -2772,7 +2772,7 @@ export default function AdminUserModal({
           }}
         >
           <Box display="flex" alignItems="center" gap={1.2} sx={{ minWidth: 0 }}>
-            <ReceiptLongIcon sx={{ color: '#E5C158', flexShrink: 0 }} />
+            <ReceiptLongIcon sx={{ color: 'premium.icon', flexShrink: 0 }} />
             <Box sx={{ minWidth: 0 }}>
               <Typography
                 variant="h6"
@@ -2813,7 +2813,7 @@ export default function AdminUserModal({
         >
           {auditModal.loading ? (
             <Box textAlign="center" py={6}>
-              <CircularProgress size={36} sx={{ color: '#E5C158' }} />
+              <CircularProgress size={36} sx={{ color: 'premium.icon' }} />
               <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
                 Loading subscription ledger records...
               </Typography>
@@ -2856,12 +2856,12 @@ export default function AdminUserModal({
                     gap: 1.5,
                   }}
                 >
-                  <CurrencyRupeeIcon sx={{ color: '#F5D77F' }} />
+                  <CurrencyRupeeIcon sx={{ color: 'premium.main' }} />
                   <Box>
-                    <Typography variant="caption" sx={{ color: '#F5D77F', fontWeight: 700 }}>
+                    <Typography variant="caption" sx={{ color: 'premium.main', fontWeight: 700 }}>
                       {isMobile ? 'TOTAL RECEIVED' : 'TOTAL REVENUE RECORDED'}
                     </Typography>
-                    <Typography variant="h6" fontWeight="900" sx={{ color: '#F5D77F' }}>
+                    <Typography variant="h6" fontWeight="900" sx={{ color: 'premium.main' }}>
                       ₹
                       {auditModal.audits
                         .reduce((acc, a) => acc + (Number(a.amountPaid) || 0), 0)
@@ -3037,7 +3037,7 @@ export default function AdminUserModal({
                                   fontSize: '0.68rem',
                                   fontWeight: 700,
                                   backgroundColor: 'rgba(229, 193, 88, 0.12)',
-                                  color: '#F5D77F',
+                                  color: 'premium.main',
                                 }}
                               />
                             ) : (

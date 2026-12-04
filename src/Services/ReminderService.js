@@ -20,6 +20,10 @@ const PUSH_CAPS_KEY = "ashflow_push_caps";
 const SETTINGS_KEY_PREFIX = "ashflow_reminder_";
 const LOCAL_FIRED_KEY_PREFIX = "ashflow_reminder_fired_";
 const SEND_WINDOW_MINUTES = 90;
+// Same as REMINDER_EARLY_OFFSET_SECONDS in .code.gs: a reminder is treated as
+// due this long before its chosen time. Only the trigger moment moves; the time
+// shown and saved, and the day the summary covers, stay as the user chose.
+export const REMINDER_EARLY_OFFSET_MS = 45 * 1000;
 export const REMINDER_CHANNEL_ID = "daily_reminders";
 export const CHAT_CHANNEL_ID = "chat_messages";
 
@@ -189,10 +193,12 @@ export const fetchReminder = async () => {
 };
 
 export const saveReminder = async (changes) => {
-  const next = { ...getCachedReminder(), ...changes, timezone: localTimezone() };
+  const previous = getCachedReminder();
+  const next = { ...previous, ...changes, timezone: localTimezone() };
   cacheReminder(next);
-  // A new time should be able to fire again today on this device too.
-  safeSet(LOCAL_FIRED_KEY_PREFIX + userKey(), null);
+  // A new time should be able to fire again today on this device too (saving
+  // the same time keeps today's "shown" mark, so it never shows twice).
+  if (next.time !== previous.time) safeSet(LOCAL_FIRED_KEY_PREFIX + userKey(), null);
   const data = await postAuthed({
     action: "save_reminder",
     enabled: next.enabled,
@@ -575,34 +581,75 @@ export const sendTestReminder = async () => {
 
 // ---------- Local scheduler (desktop / browsers without Firebase) ----------
 
-const isDue = (reminder, now) => {
-  if (!reminder.enabled || getFeatureControls().reminder === "off") return false;
-  if (!reminder.days.includes(now.getDay())) return false;
+/** The moment the reminder check compares against: now plus the early offset. */
+const reminderTargetClock = (now = new Date()) => new Date(now.getTime() + REMINDER_EARLY_OFFSET_MS);
+
+/**
+ * The reminder occurrence to act on at the target clock: today's, or
+ * yesterday's when the check only ran after midnight (late-evening times).
+ * Otherwise the next one (today's or tomorrow's), so the loop can time it.
+ * { past, due }: past = ms the target clock is past `due` (negative = not yet).
+ * null when there is nothing to show or wait for.
+ */
+const findReminderOccurrence = (reminder, target) => {
+  if (!reminder.enabled || getFeatureControls().reminder === "off") return null;
   const [h, m] = String(reminder.time || "21:00").split(":").map(Number);
-  const late = now.getHours() * 60 + now.getMinutes() - (h * 60 + m);
-  return late >= 0 && late <= SEND_WINDOW_MINUTES;
+  let upcoming = null;
+  // Yesterday, today, tomorrow (relative to the target clock's date).
+  for (const dayOffset of [-1, 0, 1]) {
+    // The Date constructor handles month/year ends and DST days.
+    const due = new Date(target.getFullYear(), target.getMonth(), target.getDate() + dayOffset, h, m);
+    if (!reminder.days.includes(due.getDay())) continue;
+    const past = target.getTime() - due.getTime();
+    if (past >= 0 && past <= SEND_WINDOW_MINUTES * 60000) return { past, due };
+    if (past < 0 && !upcoming) upcoming = { past, due };
+  }
+  return upcoming;
 };
 
 /** Starts the in-app reminder check. Returns a stop function. */
 export const startLocalReminderLoop = () => {
   if (getDeliveryMode() !== "local") return () => {};
 
+  const TICK_MS = 30000;
+  let exactTimer = null;
+
   const tick = () => {
     if (areNotificationsOff()) return;
     const reminder = getCachedReminder();
-    const now = new Date();
-    if (!isDue(reminder, now)) return;
+    // Judge everything on the target clock, so date, weekday and the "shown
+    // today" key belong to the intended reminder moment, even just before midnight.
+    const occurrence = findReminderOccurrence(reminder, reminderTargetClock());
+    if (!occurrence) return;
+    if (occurrence.past < 0) {
+      // Due before the next regular tick: wake up exactly at the trigger moment.
+      if (-occurrence.past <= TICK_MS && !exactTimer) {
+        exactTimer = setTimeout(() => {
+          exactTimer = null;
+          tick();
+        }, -occurrence.past + 50);
+      }
+      return;
+    }
+    // Keyed by the occurrence's own date, so one just before midnight is
+    // remembered as the next day's and never shown twice.
     const firedKey = LOCAL_FIRED_KEY_PREFIX + userKey();
-    const todayKey = formatDateDisplay(now);
-    if (safeGet(firedKey) === todayKey) return;
-    showLocalNotification(formatReminderMessage(buildTodaySummary(), now)).then((shown) => {
-      if (shown) safeSet(firedKey, todayKey);
+    const dayKey = formatDateDisplay(occurrence.due);
+    if (safeGet(firedKey) === dayKey) return;
+    // Mark first so a tick and the exact timer can't both show it.
+    safeSet(firedKey, dayKey);
+    const summary = buildDaySummary(getCachedTransactions(), dayKey);
+    showLocalNotification(formatReminderMessage(summary, occurrence.due)).then((shown) => {
+      if (!shown) safeSet(firedKey, null);
     });
   };
 
   tick();
-  const timer = setInterval(tick, 30000);
-  return () => clearInterval(timer);
+  const timer = setInterval(tick, TICK_MS);
+  return () => {
+    clearInterval(timer);
+    clearTimeout(exactTimer);
+  };
 };
 
 /** Foreground pushes on Android aren't shown by the system; surface them in-app. */

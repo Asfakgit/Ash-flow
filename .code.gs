@@ -1,5 +1,5 @@
 // Bump when push/notification behaviour changes; the app and checks read it via "server_version".
-const ASHFLOW_SERVER_VERSION = "2026-12-03.reminder-1min";
+const ASHFLOW_SERVER_VERSION = "2026-12-04.reminder-early45s";
 const DEFAULT_TAB = "transactions";
 const USERS_SHEET_NAME = "Users";
 const AUDIT_SHEET_NAME = "Audit_Logs";
@@ -1696,6 +1696,15 @@ const REMINDERS_HEADERS = [
   "updated_at",
 ];
 const REMINDER_SEND_WINDOW_MINUTES = 90;
+// Push delivery runs about a minute behind, so the check treats a reminder as
+// due this many seconds before its chosen time. Only the send moment moves: the
+// stored time, the time the app shows and the summary's date stay as chosen.
+const REMINDER_EARLY_OFFSET_SECONDS = 45;
+
+/** The moment a reminder check compares against: now plus the early offset. */
+function reminderTargetClock_(now) {
+  return new Date(now.getTime() + REMINDER_EARLY_OFFSET_SECONDS * 1000);
+}
 
 function getRemindersSheet_() {
   const ss = getSpreadsheet_();
@@ -1883,6 +1892,7 @@ function handleSaveReminder_(data) {
   const found = findReminder_(user.username);
   const reminder = found.reminder || defaultReminder_(user.username);
 
+  const previousTime = reminder.time;
   if (data.enabled !== undefined) reminder.enabled = Boolean(data.enabled);
   if (data.time !== undefined) reminder.time = normalizeReminderTime_(data.time);
   if (Array.isArray(data.days)) {
@@ -1892,8 +1902,9 @@ function handleSaveReminder_(data) {
     reminder.days = days.join(",");
   }
   if (data.timezone) reminder.timezone = String(data.timezone);
-  // A changed time should still fire today if it is later than now.
-  reminder.lastSentDate = "";
+  // A changed time should still fire today if it is later than now. Saving the
+  // same time again keeps today's "sent" mark, so it is never sent twice.
+  if (reminder.time !== previousTime) reminder.lastSentDate = "";
 
   writeReminder_(found.sheet, reminder);
   if (reminder.enabled) ensureReminderTrigger_();
@@ -1991,13 +2002,13 @@ function formatRupees_(n) {
 }
 
 // Mirrors the balance rules in PersonBalance.jsx so the numbers match the app.
-function buildDailySummary_(user, timezone) {
+function buildDailySummary_(user, timezone, forDate) {
   const sheetName =
     user.sheetName ||
     (user.role === "ADMIN" ? DEFAULT_TAB : "User_" + sanitizeSheetName_(user.username));
   const sheet = getUserSheet_(sheetName);
   const sheetTz = getSpreadsheet_().getSpreadsheetTimeZone();
-  const todayKey = Utilities.formatDate(new Date(), timezone, "dd/MM/yyyy");
+  const todayKey = Utilities.formatDate(forDate || new Date(), timezone, "dd/MM/yyyy");
   const rows = sheet.getDataRange().getValues().slice(1).filter(function (r) {
     return String(r[1] || "").trim() !== "" && String(r[1]).toLowerCase() !== "person";
   });
@@ -2073,9 +2084,9 @@ function buildDailySummary_(user, timezone) {
   };
 }
 
-function formatReminderMessage_(summary, timezone) {
+function formatReminderMessage_(summary, timezone, forDate) {
   const t = summary.today;
-  const dayLabel = Utilities.formatDate(new Date(), timezone, "d MMM");
+  const dayLabel = Utilities.formatDate(forDate || new Date(), timezone, "d MMM");
   // One short line: the lock screen shows no amounts or names, and tapping
   // opens the full day summary in the app.
   const body =
@@ -2240,14 +2251,19 @@ function sendFcmMessage_(account, accessToken, deviceToken, message) {
   };
 }
 
-function sendReminderToUser_(user, reminder, sheet) {
+/**
+ * forDate = the reminder's intended moment (scheduled sends go out a little
+ * early, possibly just before midnight); the summary and title use its date.
+ * Leave it out (test reminder) to use now.
+ */
+function sendReminderToUser_(user, reminder, sheet, forDate) {
   const setup = readFirebaseServiceAccount_();
   if (setup.error) {
     return { sent: 0, error: "Push is not set up on the server yet: " + setup.error };
   }
   const account = setup.account;
-  const summary = buildDailySummary_(user, reminder.timezone);
-  const message = formatReminderMessage_(summary, reminder.timezone);
+  const summary = buildDailySummary_(user, reminder.timezone, forDate);
+  const message = formatReminderMessage_(summary, reminder.timezone, forDate);
   message.date = summary.date;
 
   const accessToken = getFcmAccessToken_(account);
@@ -2268,45 +2284,73 @@ function sendReminderToUser_(user, reminder, sheet) {
 }
 
 /**
- * Is this reminder row due right now? Returns { due, reason, todayKey, ... }.
+ * Is this reminder row due right now? Returns { due, reason, todayKey, target, ... }.
  * Shared by sendDueReminders and checkReminders so both decide the same way.
+ *
+ * Everything is judged on the target clock (now + REMINDER_EARLY_OFFSET_SECONDS),
+ * so a 17:05 reminder is due from 17:04:15. The date, weekday and "already sent"
+ * key belong to the occurrence being sent: a 00:00 reminder sent at 23:59:15 on
+ * the 31st is the 1st's reminder. Yesterday's occurrence is checked too, so a
+ * late-evening reminder whose check only ran after midnight is still sent
+ * (within the send window), for yesterday.
+ * `target` in the result is a moment on the occurrence's date (for the summary).
  */
 function reminderDueCheck_(reminder, now) {
   if (!reminder.username) return { due: false, reason: "no username" };
   if (!reminder.enabled) return { due: false, reason: "reminder is switched off (enabled = FALSE)" };
   if (!reminder.tokens.length) return { due: false, reason: "no device registered" };
 
+  const target = reminderTargetClock_(now);
   let tz = reminder.timezone;
   let todayKey;
   try {
-    todayKey = Utilities.formatDate(now, tz, "dd/MM/yyyy");
+    todayKey = Utilities.formatDate(target, tz, "dd/MM/yyyy");
   } catch (e) {
     tz = "Asia/Kolkata";
-    todayKey = Utilities.formatDate(now, tz, "dd/MM/yyyy");
+    todayKey = Utilities.formatDate(target, tz, "dd/MM/yyyy");
   }
-  const nowText = Utilities.formatDate(now, tz, "HH:mm");
-  const info = { todayKey: todayKey, tz: tz, nowText: nowText };
-  const result = function (due, reason) {
-    info.due = due;
-    info.reason = reason;
-    return info;
-  };
-
-  if (reminder.lastSentDate === todayKey) return result(false, "already sent today (last_sent_date = " + todayKey + ")");
-
-  // "u" gives ISO day 1 (Mon) … 7 (Sun); the app stores 0 (Sun) … 6 (Sat).
-  const weekday = Number(Utilities.formatDate(now, tz, "u")) % 7;
-  const allowed = reminder.days.split(",").filter(function (d) { return d !== ""; }).map(Number);
-  if (allowed.indexOf(weekday) === -1) return result(false, "today (day " + weekday + ") is not in days " + reminder.days);
-
-  const nowParts = nowText.split(":").map(Number);
+  const nowText = Utilities.formatDate(now, tz, "HH:mm:ss");
+  const clock = "now " + nowText + " " + tz + ", sends " + REMINDER_EARLY_OFFSET_SECONDS + "s early";
+  const targetParts = Utilities.formatDate(target, tz, "HH:mm:ss").split(":").map(Number);
   const dueParts = reminder.time.split(":").map(Number);
-  const minutesLate = nowParts[0] * 60 + nowParts[1] - (dueParts[0] * 60 + dueParts[1]);
-  if (minutesLate < 0) return result(false, "not due yet (due " + reminder.time + ", now " + nowText + " " + tz + ")");
-  if (minutesLate > REMINDER_SEND_WINDOW_MINUTES) {
-    return result(false, "missed: more than " + REMINDER_SEND_WINDOW_MINUTES + " min after " + reminder.time + " (now " + nowText + " " + tz + ")");
+  const lateToday =
+    targetParts[0] * 3600 + targetParts[1] * 60 + targetParts[2] - (dueParts[0] * 3600 + dueParts[1] * 60);
+  const allowed = reminder.days.split(",").filter(function (d) { return d !== ""; }).map(Number);
+
+  const occurrences = [
+    { label: "today", at: target, key: todayKey, late: lateToday },
+    {
+      label: "yesterday",
+      at: new Date(target.getTime() - 86400000),
+      key: Utilities.formatDate(new Date(target.getTime() - 86400000), tz, "dd/MM/yyyy"),
+      late: lateToday + 86400,
+    },
+  ];
+  let reason = "";
+  for (let i = 0; i < occurrences.length; i++) {
+    const occ = occurrences[i];
+    let why = "";
+    // "u" gives ISO day 1 (Mon) … 7 (Sun); the app stores 0 (Sun) … 6 (Sat).
+    const weekday = Number(Utilities.formatDate(occ.at, tz, "u")) % 7;
+    if (occ.late < 0) why = "not due yet (due " + reminder.time + ", " + clock + ")";
+    else if (occ.late > REMINDER_SEND_WINDOW_MINUTES * 60) {
+      why = "missed: more than " + REMINDER_SEND_WINDOW_MINUTES + " min after " + reminder.time + " (" + clock + ")";
+    } else if (reminder.lastSentDate === occ.key) why = "already sent today (last_sent_date = " + occ.key + ")";
+    else if (allowed.indexOf(weekday) === -1) why = occ.label + " (day " + weekday + ") is not in days " + reminder.days;
+    if (!why) {
+      return {
+        due: true,
+        reason: "due now (" + reminder.time + " " + occ.label + ", " + clock + ")",
+        todayKey: occ.key,
+        target: occ.at,
+        tz: tz,
+        nowText: nowText,
+      };
+    }
+    // Report today's reason; yesterday's only matters when it was the one in the window.
+    if (!reason || (occ.late >= 0 && occ.late <= REMINDER_SEND_WINDOW_MINUTES * 60)) reason = why;
   }
-  return result(true, "due now (" + minutesLate + " min after " + reminder.time + ")");
+  return { due: false, reason: reason, todayKey: todayKey, target: target, tz: tz, nowText: nowText };
 }
 
 /**
@@ -2330,6 +2374,7 @@ function checkReminders() {
     (lastRun && Date.now() - lastRun > 10 * 60000 ? "  ← the trigger is NOT running" : "")
   );
   lines.push("Firebase key: " + (readFirebaseServiceAccount_().error || "OK"));
+  lines.push("Server version: " + ASHFLOW_SERVER_VERSION + " (reminders go out " + REMINDER_EARLY_OFFSET_SECONDS + "s before their time)");
 
   const rows = getRemindersSheet_().getDataRange().getValues();
   const now = new Date();
@@ -2357,7 +2402,10 @@ function checkReminders() {
   return msg;
 }
 
-/** Time-driven trigger: runs every minute and sends any reminder that is due. */
+/**
+ * Time-driven trigger: runs every minute and sends any reminder that is due
+ * (REMINDER_EARLY_OFFSET_SECONDS ahead of its chosen time; see reminderDueCheck_).
+ */
 function sendDueReminders() {
   // Heartbeat: the app shows a warning if this hasn't run for a while.
   PropertiesService.getScriptProperties().setProperty(REMINDER_LAST_RUN_KEY, String(Date.now()));
@@ -2381,7 +2429,7 @@ function sendDueReminders() {
       if (user.featureControls.reminder === "off") continue;
 
       try {
-        sendReminderToUser_(user, reminder, sheet);
+        sendReminderToUser_(user, reminder, sheet, check.target);
       } catch (err) {
         Logger.log("Reminder for " + reminder.username + " failed: " + err.message);
       }

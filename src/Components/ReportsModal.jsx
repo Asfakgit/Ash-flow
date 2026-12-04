@@ -1013,15 +1013,15 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                       }}
                     >
                       <Box display="flex" alignItems="center" justifyContent="space-between" mb={1}>
-                        <Typography variant="caption" sx={{ color: "#F5D77F", fontWeight: 800 }}>
+                        <Typography variant="caption" sx={{ color: "premium.main", fontWeight: 800 }}>
                           ACTIVE PREMIUM
                         </Typography>
-                        <WorkspacePremiumIcon sx={{ fontSize: 20, color: "#E5C158" }} />
+                        <WorkspacePremiumIcon sx={{ fontSize: 20, color: "premium.icon" }} />
                       </Box>
                       <Typography
                         variant="h4"
                         fontWeight="800"
-                        sx={{ color: "#F5D77F", letterSpacing: "-0.02em", mb: 0.5 }}
+                        sx={{ color: "premium.main", letterSpacing: "-0.02em", mb: 0.5 }}
                       >
                         {userStats.activePremium}{" "}
                         <span style={{ fontSize: "0.9rem", color: theme.palette.text.secondary }}>
@@ -1114,7 +1114,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                       }}
                     >
                       <Box display="flex" alignItems="center" gap={1} mb={2}>
-                        <WorkspacePremiumIcon sx={{ color: "#E5C158", fontSize: 22 }} />
+                        <WorkspacePremiumIcon sx={{ color: "premium.icon", fontSize: 22 }} />
                         <Typography variant="subtitle1" fontWeight="800">
                           Subscription Plans Breakdown
                         </Typography>
@@ -1124,7 +1124,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                         {[
                           { id: "1M", label: "Monthly", period: "1 Month", color: "#8b5cf6" },
                           { id: "6M", label: "Half-Yearly", period: "6 Months", color: "#06b6d4" },
-                          { id: "1Y", label: "Yearly", period: "1 Year", color: "#E5C158" },
+                          { id: "1Y", label: "Yearly", period: "1 Year", color: "premium.icon" },
                         ].map((plan) => {
                           const count = usersList.filter((u) => {
                             const p = String(u.premiumPlan || "").toLowerCase();
@@ -1167,7 +1167,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                                 sx={{
                                   height: 7,
                                   borderRadius: 4,
-                                  bgcolor: "rgba(255, 255, 255, 0.06)",
+                                  bgcolor: theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.06)",
                                   "& .MuiLinearProgress-bar": {
                                     bgcolor: plan.color,
                                     borderRadius: 4,
@@ -1277,7 +1277,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                                   sx={{
                                     height: 6,
                                     borderRadius: 4,
-                                    bgcolor: "rgba(255, 255, 255, 0.06)",
+                                    bgcolor: theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.06)",
                                     "& .MuiLinearProgress-bar": {
                                       bgcolor: pm.color,
                                       borderRadius: 4,
@@ -1528,7 +1528,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                             transition: "all 0.2s ease",
                             "&:hover": {
                               borderColor: u.isPremiumActive
-                                ? "#E5C158"
+                                ? "premium.icon"
                                 : theme.palette.primary.main,
                               boxShadow: u.isPremiumActive
                                 ? "0 4px 18px rgba(229, 193, 88, 0.15)"
@@ -1547,7 +1547,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                                     bgcolor: u.isPremiumActive
                                       ? "rgba(229, 193, 88, 0.2)"
                                       : "rgba(16, 185, 129, 0.2)",
-                                    color: u.isPremiumActive ? "#F5D77F" : "#10b981",
+                                    color: u.isPremiumActive ? "premium.main" : "#10b981",
                                     fontWeight: 800,
                                     fontSize: "0.95rem",
                                     border: u.isPremiumActive
@@ -1567,7 +1567,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                                       noWrap
                                       sx={{
                                         color: u.isPremiumActive
-                                          ? "#F5D77F"
+                                          ? "premium.main"
                                           : theme.palette.text.primary,
                                       }}
                                     >
@@ -1652,7 +1652,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                                         height: 20,
                                         fontSize: "0.68rem",
                                         fontWeight: 800,
-                                        bgcolor: "#E5C158",
+                                        bgcolor: "premium.icon",
                                         color: "#1a1500",
                                       }}
                                     />
@@ -1664,7 +1664,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                                         height: 20,
                                         fontSize: "0.68rem",
                                         fontWeight: 700,
-                                        bgcolor: "rgba(255, 255, 255, 0.05)",
+                                        bgcolor: theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.05)",
                                         color: "text.secondary",
                                       }}
                                     />
@@ -1771,7 +1771,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                   }}
                 >
                   <Box display="flex" alignItems="center" gap={1.2}>
-                    <ReceiptLongIcon sx={{ color: "#E5C158", fontSize: 24 }} />
+                    <ReceiptLongIcon sx={{ color: "premium.icon", fontSize: 24 }} />
                     <Box>
                       <Typography variant="subtitle2" fontWeight="800">
                         Subscription Payments Audit Ledger
@@ -1787,7 +1787,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                     sx={{
                       fontWeight: 800,
                       bgcolor: "rgba(229, 193, 88, 0.15)",
-                      color: "#F5D77F",
+                      color: "premium.main",
                     }}
                   />
                 </Paper>
