@@ -1154,6 +1154,30 @@ export const updateUserProfileAvatar = async (avatarDataUrl) => {
   return { success: true };
 };
 
+// ---------- Ash Maal connection key (see "ASH MAAL INTEGRATION" in .code.gs) ----------
+const ashmaalKeyRequest = async (action) => {
+  const token = getAuthToken();
+  if (!token) throw new Error("Please sign in again.");
+  const res = await sendSheetPost({ action, token });
+  const data = res?.data;
+  if (!data || typeof data !== "object") {
+    throw new Error("Couldn't reach Ash Flow. Check your connection and try again.");
+  }
+  if (data.success === false) {
+    if (data.message === "Invalid action.") {
+      throw new Error("The Ash Flow server needs updating first: redeploy the Apps Script with the latest .code.gs.");
+    }
+    throw new Error(data.message || "Something went wrong. Try again.");
+  }
+  return data;
+};
+
+/** { connected, createdAt, hint } */
+export const getAshmaalConnection = () => ashmaalKeyRequest("ashmaal_key_status");
+/** { key, createdAt, hint }. The key is returned only this once. Replaces any older key. */
+export const createAshmaalKey = () => ashmaalKeyRequest("ashmaal_key_create");
+export const revokeAshmaalKey = () => ashmaalKeyRequest("ashmaal_key_revoke");
+
 export const adminGetUserTransactions = async (targetUsername) => {
   const token = getAuthToken();
   if (!token) throw new Error("Authentication token required");

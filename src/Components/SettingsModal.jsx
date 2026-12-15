@@ -39,6 +39,7 @@ import ReminderSettings from "./ReminderSettings";
 import NotificationDeliveryNotice from "./NotificationDeliveryNotice";
 import NotificationsToggle from "./NotificationsToggle";
 import MemberFeatures from "./MemberFeatures";
+import AshMaalConnect from "./AshMaalConnect";
 import {
   getAuthUser,
   syncOfflineQueue,
@@ -886,6 +887,8 @@ export default function SettingsModal({
               </Button>
             </Box>
           </Box>
+
+          <AshMaalConnect />
         </Box>
 
         <Typography
