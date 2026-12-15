@@ -365,21 +365,20 @@ function doPost(e) {
       lock.waitLock(10000);
       lockAcquired = true;
 
-      // Backend strictly determines target user sheet from token
-      let sheetName = DEFAULT_TAB;
-      if (data.token) {
-        const user = findUserByToken_(data.token);
-        if (!user || user.status !== "APPROVED") {
-          return json_({
-            success: false,
-            error: "UNAUTHORIZED",
-            message: "Unauthorized or inactive account.",
-          });
-        }
-        sheetName =
-          user.sheetName ||
-          (user.role === "ADMIN" ? DEFAULT_TAB : "User_" + sanitizeSheetName_(user.username));
+      // Every write needs a signed-in, approved member, and their token picks the sheet.
+      // A request with no token used to fall through to the admin's master sheet, so anyone
+      // with the web-app URL could add, change or delete rows there.
+      const user = findUserByToken_(data.token);
+      if (!user || user.status !== "APPROVED") {
+        return json_({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Unauthorized or inactive account.",
+        });
       }
+      const sheetName =
+        user.sheetName ||
+        (user.role === "ADMIN" ? DEFAULT_TAB : "User_" + sanitizeSheetName_(user.username));
 
       const sheet = getUserSheet_(sheetName);
       const rows = sheet.getDataRange().getValues();
