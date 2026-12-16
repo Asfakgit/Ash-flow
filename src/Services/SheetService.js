@@ -1154,7 +1154,7 @@ export const updateUserProfileAvatar = async (avatarDataUrl) => {
   return { success: true };
 };
 
-// ---------- Ash Maal connection key (see "ASH MAAL INTEGRATION" in .code.gs) ----------
+// ---------- Ash Maal connection key (server side: apps-script/AshMaal.gs in the Ash Maal repo) ----------
 const ashmaalKeyRequest = async (action) => {
   const token = getAuthToken();
   if (!token) throw new Error("Please sign in again.");
@@ -1164,8 +1164,9 @@ const ashmaalKeyRequest = async (action) => {
     throw new Error("Couldn't reach Ash Flow. Check your connection and try again.");
   }
   if (data.success === false) {
-    if (data.message === "Invalid action.") {
-      throw new Error("The Ash Flow server needs updating first: redeploy the Apps Script with the latest .code.gs.");
+    // "Invalid action.": neither file is deployed. "handleAshmaalAction_ is not defined": Code.gs is, AshMaal.gs isn't.
+    if (data.message === "Invalid action." || String(data.message).includes("handleAshmaalAction_")) {
+      throw new Error("The Ash Flow server needs updating first: add AshMaal.gs to the Apps Script and deploy a new version.");
     }
     throw new Error(data.message || "Something went wrong. Try again.");
   }
