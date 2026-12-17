@@ -294,6 +294,17 @@ To open the project in Android Studio:
 npx cap open android
 ```
 
+### Release APK (the Download button in Ash Maal)
+1. Raise `versionCode` and `versionName` in `android/app/build.gradle`.
+2. Build it, with `VITE_SHEETS_API_URL` in `.env` set to the same server address as on Vercel:
+   ```bash
+   npm run build && npx cap sync android
+   cd android && ./gradlew assembleRelease
+   ```
+3. Copy `android/app/build/outputs/apk/release/app-release.apk` to `public/downloads/ash-flow.apk` in the Ash Maal repo, then commit and push that repo.
+
+It's signed with the key in `~/.android/ashflow-release/`, which is not in this repo. **Back that folder up:** Android only accepts an update signed with the same key. Phones with an older, differently signed build must uninstall it once; unsynced entries on that phone are lost.
+
 ### Desktop (Electron)
 ```bash
 # Run Electron locally in dev mode
