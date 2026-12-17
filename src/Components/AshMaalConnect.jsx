@@ -1,11 +1,13 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { Box, Button, ButtonBase, CircularProgress, Collapse, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import {
+  ASHMAAL_APP_URL,
   SHEETS_API_URL,
   createAshmaalKey,
   getAshmaalConnection,
@@ -75,11 +77,13 @@ function CopyField({ label, value }) {
 /**
  * Settings: lets Ash Maal (the income & expense app) send loans into this account.
  * Creates a connection key that is shown once; Ash Maal needs it plus this server's address.
- * Only the title row shows until it's tapped.
+ * Only the title row shows until it's tapped, or until `ref.current.reveal()` scrolls to it and opens it.
  */
-export default function AshMaalConnect() {
+export default function AshMaalConnect({ ref, onConnectedChange }) {
   const theme = useTheme();
   const detailsId = useId();
+  const rootRef = useRef(null);
+  const titleRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState(null); // { connected, createdAt, hint }
   const [loading, setLoading] = useState(true);
@@ -98,6 +102,22 @@ export default function AshMaalConnect() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (status) onConnectedChange?.(Boolean(status.connected));
+  }, [status, onConnectedChange]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      reveal: () => {
+        setOpen(true);
+        titleRef.current?.focus({ preventScroll: true });
+        rootRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      },
+    }),
+    [],
+  );
 
   const create = async () => {
     setBusy(true);
@@ -147,6 +167,7 @@ export default function AshMaalConnect() {
 
   return (
     <Box
+      ref={rootRef}
       sx={{
         mt: 1,
         borderRadius: 3,
@@ -156,6 +177,7 @@ export default function AshMaalConnect() {
       }}
     >
       <ButtonBase
+        ref={titleRef}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={detailsId}
@@ -223,7 +245,7 @@ export default function AshMaalConnect() {
               <Typography sx={{ ...textSx, color: theme.palette.text.secondary }}>
                 {connected
                   ? `Key ending ${status.hint}${status.createdAt ? ` · since ${formatSince(status.createdAt)}` : ""}`
-                  : "Loans you mark in Ash Maal are added here."}
+                  : "Loans you mark in Ash Maal are added here, and Ash Maal can open Ash Flow signed in as you."}
               </Typography>
             )
           )}
@@ -271,6 +293,21 @@ export default function AshMaalConnect() {
                 Connect
               </Button>
             )
+          )}
+
+          {!newKey && !confirming && (
+            <Button
+              fullWidth
+              size="small"
+              component="a"
+              href={ASHMAAL_APP_URL}
+              target="_blank"
+              rel="noopener"
+              endIcon={<OpenInNewRoundedIcon sx={{ fontSize: 14 }} />}
+              sx={{ ...buttonSx, mt: 1 }}
+            >
+              Open Ash Maal
+            </Button>
           )}
 
           {message && (

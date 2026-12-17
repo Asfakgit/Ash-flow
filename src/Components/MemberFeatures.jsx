@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Box,
+  Button,
   Typography,
   Collapse,
   ButtonBase,
@@ -15,13 +16,14 @@ import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import CloseIcon from "@mui/icons-material/Close";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import AdminContact from "./AdminContact";
 import FeatureArt from "./FeatureArt";
 
 const BALANCE_LABELS = { borrowed: "Borrowed", lent: "Lent", both: "Both" };
 
-// Every feature the admin can control, explained for the member.
+// Every feature the admin can control, plus the Ash Maal connection, explained for the member.
 const FEATURES = [
   {
     key: "reminder",
@@ -87,12 +89,28 @@ const FEATURES = [
     whereOn: "Tap the chat bubble in the top bar.",
     status: (v) => (v === "on" ? "on" : "locked"),
   },
+  {
+    // Not an admin control: every member can connect. The value is whether they have.
+    key: "ashmaal",
+    label: "Ash Maal connection",
+    description: "Loans you mark in Ash Maal are added here by themselves.",
+    howItWorks: [
+      "Tap Connect under Ash Maal in Settings, and copy the key.",
+      "In Ash Maal, open Settings → Advanced → Ash Flow and paste it.",
+      "Mark a payment there as a loan or repayment, and it appears here.",
+    ],
+    example: "“Nazim · Lent ₹500 · via Ash Maal”",
+    goodFor: "Entering a loan once, not in both apps.",
+    status: (v) => (v ? "connected" : "available"),
+  },
 ];
 
 const STATUS_STYLE = {
   on: { label: "On", color: "#10b981", Icon: CheckCircleOutlineIcon },
   admin: { label: "Set by admin", color: "#3b82f6", Icon: AdminPanelSettingsOutlinedIcon },
   locked: { label: "Locked", color: "#f59e0b", Icon: LockOutlinedIcon },
+  connected: { label: "Connected", color: "#10b981", Icon: CheckCircleOutlineIcon },
+  available: { label: "Ready to connect", color: "#0ea5e9", Icon: LinkRoundedIcon },
 };
 
 function StatusChip({ status }) {
@@ -136,17 +154,19 @@ function SectionLabel({ children }) {
 
 /*
  * Settings → Features: a small card with a strip of feature pictures. It opens a
- * popup that explains each feature; tapping one shows the admin's WhatsApp.
+ * popup that explains each feature; tapping one shows the admin's WhatsApp, or for
+ * Ash Maal the way to its Connect panel (onOpenAshmaal, called once the popup has closed).
  */
-export default function MemberFeatures({ featureControls, username }) {
+export default function MemberFeatures({ featureControls, username, ashmaalConnected, onOpenAshmaal }) {
   const theme = useTheme();
   const dark = theme.palette.mode === "dark";
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [open, setOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState(null);
+  const goToAshmaal = useRef(false);
 
   const items = FEATURES.map((f) => {
-    const value = featureControls?.[f.key];
+    const value = f.key === "ashmaal" ? ashmaalConnected : featureControls?.[f.key];
     return { ...f, value, status: f.status(value) };
   });
   const locked = items.filter((f) => f.status === "locked");
@@ -154,6 +174,13 @@ export default function MemberFeatures({ featureControls, username }) {
   const close = () => {
     setOpen(false);
     setSelectedKey(null);
+  };
+
+  // Closing gives focus back to the Features card, so Settings scrolls to Ash Maal only after that.
+  const onClosed = () => {
+    if (!goToAshmaal.current) return;
+    goToAshmaal.current = false;
+    onOpenAshmaal?.();
   };
 
   return (
@@ -180,7 +207,7 @@ export default function MemberFeatures({ featureControls, username }) {
             Features
           </Typography>
           <Typography variant="caption" sx={{ color: theme.palette.text.secondary, fontSize: "0.72rem" }}>
-            {locked.length > 0 ? `${locked.length} locked` : "All on"}
+            {locked.length > 0 ? `${locked.length} locked` : "All unlocked"}
           </Typography>
           <ChevronRightRoundedIcon sx={{ fontSize: 20, color: theme.palette.text.secondary }} />
         </Box>
@@ -230,6 +257,7 @@ export default function MemberFeatures({ featureControls, username }) {
         fullScreen={isMobile}
         fullWidth
         maxWidth="sm"
+        slotProps={{ transition: { onExited: onClosed } }}
         PaperProps={{
           sx: {
             borderRadius: isMobile ? 0 : 3,
@@ -334,9 +362,9 @@ export default function MemberFeatures({ featureControls, username }) {
                       <Typography variant="body2" sx={{ fontSize: "0.76rem", fontWeight: 700 }}>
                         {selected
                           ? "Hide details"
-                          : f.status === "on"
-                          ? "Details"
-                          : "Details & contact admin"}
+                          : f.status === "locked" || f.status === "admin"
+                          ? "Details & contact admin"
+                          : "Details"}
                       </Typography>
                       <ChevronRightRoundedIcon
                         sx={{
@@ -393,6 +421,27 @@ export default function MemberFeatures({ featureControls, username }) {
                       <Typography variant="body2" sx={{ fontSize: "0.82rem", fontWeight: 600 }}>
                         This is on for you. {f.whereOn}
                       </Typography>
+                    ) : f.key === "ashmaal" ? (
+                      <>
+                        <Typography variant="body2" sx={{ fontSize: "0.82rem", fontWeight: 600, mb: 1.1 }}>
+                          {f.status === "connected"
+                            ? "Your account is connected to Ash Maal."
+                            : "You can connect it yourself, without the admin."}
+                        </Typography>
+                        <Button
+                          fullWidth
+                          size="small"
+                          variant="contained"
+                          disableElevation
+                          onClick={() => {
+                            goToAshmaal.current = true;
+                            close();
+                          }}
+                          sx={{ fontWeight: 700, fontSize: "0.8rem", borderRadius: "14px", textTransform: "none", py: 0.7 }}
+                        >
+                          {f.status === "connected" ? "Manage connection" : "Set up connection"}
+                        </Button>
+                      </>
                     ) : (
                       <>
                         <Typography variant="body2" sx={{ fontSize: "0.84rem", fontWeight: 800, mb: 0.4 }}>

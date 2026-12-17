@@ -140,6 +140,7 @@ export const setAuthUser = (user) => {
   try {
     if (user) {
       localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+      rememberLoginAnimation(user);
     } else {
       localStorage.removeItem(AUTH_USER_KEY);
     }
@@ -152,15 +153,16 @@ export const setAuthUser = (user) => {
 };
 
 // Settings the admin has taken over for this member. "user" = member decides.
-// historyAndEdit (audit history + editing transactions) and chat are admin-only switches that stay "off" until granted.
+// historyAndEdit (audit history + editing transactions), chat and loginAnimation are admin-only switches that stay "off" until granted.
 export const DEFAULT_FEATURE_CONTROLS = {
   reminder: "user",
   balanceSummary: "user",
   animations: "user",
+  loginAnimation: "off",
   historyAndEdit: "off",
   chat: "off",
 };
-const ON_OFF_CONTROLS = ["historyAndEdit", "chat"];
+const ON_OFF_CONTROLS = ["loginAnimation", "historyAndEdit", "chat"];
 
 // How many features are switched off for this member.
 export const countControlled = (controls) =>
@@ -173,13 +175,47 @@ export const countControlled = (controls) =>
 export const getFeatureControls = (user = getAuthUser()) => {
   if (user?.role === "ADMIN") {
     // Admins are never restricted.
-    return { ...DEFAULT_FEATURE_CONTROLS, historyAndEdit: "on" };
+    return { ...DEFAULT_FEATURE_CONTROLS, loginAnimation: "on", historyAndEdit: "on" };
   }
   const merged = { ...DEFAULT_FEATURE_CONTROLS, ...(user?.featureControls || {}) };
   ON_OFF_CONTROLS.forEach((k) => {
     if (merged[k] !== "on") merged[k] = "off";
   });
   return merged;
+};
+
+// The sign-in page shows before anyone has signed in, so it can't ask who's there. This device
+// remembers whether its last member has the login animation: only then does the page play it.
+// The name keeps clear of the words clearAuthSession() looks for, so it outlasts signing out.
+const LOGIN_ANIMATION_KEY = "ashflow_login_animation";
+
+const rememberLoginAnimation = (user) => {
+  try {
+    if (getFeatureControls(user).loginAnimation === "on") localStorage.setItem(LOGIN_ANIMATION_KEY, "on");
+    else localStorage.removeItem(LOGIN_ANIMATION_KEY);
+  } catch {
+    // storage blocked: the plain sign-in page shows
+  }
+};
+
+// For the sign-in page.
+export const showsLoginAnimation = () => {
+  try {
+    return localStorage.getItem(LOGIN_ANIMATION_KEY) === "on";
+  } catch {
+    return false;
+  }
+};
+
+// For the short intro right after signing in. A member who switched animations off themselves doesn't get it.
+export const showsWelcomeIntro = () => {
+  const controls = getFeatureControls();
+  if (controls.loginAnimation !== "on") return false;
+  try {
+    return controls.animations !== "user" || localStorage.getItem("app_animations") !== "off";
+  } catch {
+    return true;
+  }
 };
 
 export const adminSetFeatureControls = async (targetUsername, controls) => {
@@ -194,6 +230,10 @@ export const adminSetFeatureControls = async (targetUsername, controls) => {
   if (!res.data || res.data.success === false) {
     throw new Error(res.data?.message || "Could not save the member's controls.");
   }
+  // A server from before this switch existed saves the rest and leaves it out.
+  if (controls?.loginAnimation === "on" && res.data.featureControls && !res.data.featureControls.loginAnimation) {
+    throw new Error("Login animation wasn't saved: Ash Flow's server needs the latest Code.gs, deployed as a new version.");
+  }
   return res.data.featureControls;
 };
 
@@ -205,6 +245,8 @@ export const isUserAuthenticated = () => {
 };
 
 export const clearAuthSession = () => {
+  const leaving = getAuthUser();
+  if (leaving) rememberLoginAnimation(leaving);
   try {
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -718,6 +760,32 @@ if (typeof window !== "undefined") {
   });
 }
 
+// Keeps a successful sign-in reply ({ token, user }) as this device's session. Returns the saved user.
+const storeSession = (result) => {
+  const localSubs = getLocalSubscriptions();
+  const local = localSubs[String(result.user?.username || "").trim().toLowerCase()];
+  let userToSave = result.user;
+  if (local && local.membershipStatus) {
+    const exp = local.expiresAt ? new Date(local.expiresAt).getTime() : null;
+    const isAct = local.membershipStatus === "PREMIUM" && (!exp || exp > Date.now());
+    userToSave = {
+      ...result.user,
+      membershipStatus: local.membershipStatus,
+      isPremiumActive: isAct,
+      premiumExpiresAt: local.expiresAt || result.user?.premiumExpiresAt,
+      subscription: local,
+    };
+  }
+  setAuthToken(result.token);
+  setAuthUser(userToSave);
+  if (userToSave?.avatar) {
+    setUserAvatar(userToSave.avatar, userToSave);
+  }
+  localStorage.setItem("isAuthenticated", "true");
+  window.dispatchEvent(new Event("avatar_updated"));
+  return userToSave;
+};
+
 // AUTHENTICATION API CALLS
 export const loginUser = async (username, password) => {
   const trimmedUser = String(username || "").trim().toLowerCase();
@@ -734,28 +802,7 @@ export const loginUser = async (username, password) => {
 
     if (result && typeof result === "object") {
       if (result.success && result.token) {
-        const localSubs = getLocalSubscriptions();
-        const local = localSubs[trimmedUser];
-        let userToSave = result.user;
-        if (local && local.membershipStatus) {
-          const exp = local.expiresAt ? new Date(local.expiresAt).getTime() : null;
-          const isAct = local.membershipStatus === "PREMIUM" && (!exp || exp > Date.now());
-          userToSave = {
-            ...result.user,
-            membershipStatus: local.membershipStatus,
-            isPremiumActive: isAct,
-            premiumExpiresAt: local.expiresAt || result.user?.premiumExpiresAt,
-            subscription: local,
-          };
-        }
-        setAuthToken(result.token);
-        setAuthUser(userToSave);
-        if (userToSave?.avatar) {
-          setUserAvatar(userToSave.avatar, userToSave);
-        }
-        localStorage.setItem("isAuthenticated", "true");
-        window.dispatchEvent(new Event("avatar_updated"));
-        return { success: true, user: userToSave, token: result.token };
+        return { success: true, user: storeSession(result), token: result.token };
       }
 
       // Check if the current backend is legacy and returned "Invalid Action"
@@ -1178,6 +1225,39 @@ export const getAshmaalConnection = () => ashmaalKeyRequest("ashmaal_key_status"
 /** { key, createdAt, hint }. The key is returned only this once. Replaces any older key. */
 export const createAshmaalKey = () => ashmaalKeyRequest("ashmaal_key_create");
 export const revokeAshmaalKey = () => ashmaalKeyRequest("ashmaal_key_revoke");
+
+// ---------- Opened from Ash Maal (…/#ashmaal=<one-time code>) ----------
+/** Ash Maal's website. */
+export const ASHMAAL_APP_URL = /^https?:\/\//.test(import.meta.env.VITE_ASHMAAL_URL || "")
+  ? import.meta.env.VITE_ASHMAAL_URL.trim()
+  : "https://ash-maal.vercel.app";
+
+/** Takes the code out of the address bar, so it isn't kept in history or used twice. */
+export const takeAshmaalCode = () => {
+  const match = /^#ashmaal=([0-9a-f]{64})$/.exec(window.location.hash);
+  if (window.location.hash.startsWith("#ashmaal=")) {
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }
+  return match ? match[1] : "";
+};
+
+/** Swaps the code for a session, without saving it yet: { token, user }. */
+export const redeemAshmaalCode = async (code) => {
+  const res = await sendSheetPost({ action: "ashmaal_open_use", code }, 20000);
+  const data = res?.data;
+  if (!data?.success || !data.token || !data.user) {
+    throw new Error(
+      data?.error === "CODE_EXPIRED" ? data.message : "Couldn't sign you in from Ash Maal. Sign in here instead."
+    );
+  }
+  return data;
+};
+
+/** Saves a session from redeemAshmaalCode. Whoever was signed in on this device is signed out first. */
+export const acceptAshmaalSession = (session) => {
+  logoutUser(); // clears this device at once; telling the server carries on in the background
+  return storeSession(session);
+};
 
 export const adminGetUserTransactions = async (targetUsername) => {
   const token = getAuthToken();

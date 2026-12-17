@@ -44,10 +44,12 @@ const USERS_HEADERS = [
 
 // Per-member settings the admin can take over. "user" = the member decides.
 // historyAndEdit (audit history + editing transactions) is an admin-only switch: hidden until the admin turns it on.
+// loginAnimation (the animated sign-in page and the intro after it) is too. Admins always have it.
 const FEATURE_CONTROL_OPTIONS = {
   reminder: ["user", "off"],
   balanceSummary: ["user", "borrowed", "lent", "both", "off"],
   animations: ["user", "on", "off"],
+  loginAnimation: ["off", "on"],
   historyAndEdit: ["off", "on"],
   chat: ["off", "on"],
 };
@@ -56,6 +58,7 @@ const FEATURE_CONTROL_DEFAULTS = {
   reminder: "user",
   balanceSummary: "user",
   animations: "user",
+  loginAnimation: "off",
   historyAndEdit: "off",
   chat: "off",
 };
@@ -66,6 +69,7 @@ const NEW_MEMBER_FEATURE_CONTROLS = {
   reminder: "off",
   balanceSummary: "off",
   animations: "off",
+  loginAnimation: "off",
   historyAndEdit: "off",
   chat: "off",
 };

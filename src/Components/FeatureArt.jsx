@@ -6,9 +6,12 @@ import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import EditNoteRoundedIcon from "@mui/icons-material/EditNoteRounded";
 import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
+import ashflowIcon from "../assets/logo.png";
+import ashmaalIcon from "../assets/ashmaal-icon.png";
 
 /*
- * Small drawn previews of each controllable feature, used as the "images" in
+ * Small drawn previews of each feature, used as the "images" in
  * Settings → Features. Every size is in `em`, so the same picture works as a
  * tiny collage tile (small font-size on the wrapper) or a large card image.
  */
@@ -19,6 +22,7 @@ const FEATURE_COLORS = {
   animations: "#f59e0b",
   historyAndEdit: "#0ea5e9",
   chat: "#22c55e",
+  ashmaal: "#e5c158",
 };
 
 const OWE_RED = "#ef4444";
@@ -288,12 +292,39 @@ function ChatArt() {
   );
 }
 
+function AshMaalArt() {
+  const theme = useTheme();
+  const c = FEATURE_COLORS.ashmaal;
+  const appIcon = (src) => (
+    <Box component="img" src={src} alt="" sx={{ width: "3em", height: "3em", borderRadius: "0.75em", display: "block" }} />
+  );
+  return (
+    <Frame color={c}>
+      <Box sx={{ width: "100%", maxWidth: "19em", display: "grid", gap: "0.6em" }}>
+        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5em" }}>
+          {appIcon(ashmaalIcon)}
+          <LinkRoundedIcon sx={{ fontSize: "1.5em", color: c }} />
+          {appIcon(ashflowIcon)}
+        </Box>
+        <Panel sx={{ p: "0.45em 0.7em" }}>
+          <Box sx={{ display: "flex", justifyContent: "space-between", gap: "0.5em" }}>
+            <Txt size={0.7} weight={800} color={theme.palette.text.primary}>Nazim</Txt>
+            <Txt size={0.7} weight={800} color={GET_GREEN}>Lent ₹500</Txt>
+          </Box>
+          <Txt size={0.56} color={theme.palette.text.secondary}>via Ash Maal</Txt>
+        </Panel>
+      </Box>
+    </Frame>
+  );
+}
+
 const ART = {
   reminder: ReminderArt,
   balanceSummary: BalanceArt,
   animations: AnimationsArt,
   historyAndEdit: HistoryArt,
   chat: ChatArt,
+  ashmaal: AshMaalArt,
 };
 
 export default function FeatureArt({ featureKey }) {

@@ -22,6 +22,9 @@ import avatar from '../assets/login-avatar.png';
  *      (one-handed while leaning, on his lap while sitting).
  *
  * No coins anywhere in this scene. Tap / any key skips straight to the final state.
+ *
+ * Only for admins and the members an admin picked (Controls → Login animation). Everyone else
+ * gets the same card in the same place, without him: see PlainScene.
  */
 
 /* Timeline (seconds)                                                  */
@@ -1148,7 +1151,12 @@ const MoneyBox = ({ c }) => (
   </svg>
 );
 
-const LoginScene = ({ children }) => {
+// Same width and centring as .lc-stage. He needs room above the card; on its own it doesn't.
+const PlainScene = ({ children }) => (
+  <Box sx={{ position: 'relative', width: '100%', maxWidth: 410, mx: 'auto' }}>{children}</Box>
+);
+
+const AnimatedScene = ({ children }) => {
   const theme = useTheme();
   const c = useMemo(() => getColors(theme), [theme]);
   const [skip, setSkip] = useState(false);
@@ -1208,6 +1216,11 @@ const LoginScene = ({ children }) => {
       </div>
     </Box>
   );
+};
+
+const LoginScene = ({ animated, children }) => {
+  const Scene = animated ? AnimatedScene : PlainScene;
+  return <Scene>{children}</Scene>;
 };
 
 export default LoginScene;

@@ -289,8 +289,9 @@ ${RS_CSS}
 `;
 
 // Added only when Animations is switched off in Settings: everything rests on its final frame.
+// Not the welcome intro: it has its own switch (Login animation), and stopped it would just cover the app.
 const MOTION_OFF_CSS = `
-.af,.af *,.af::before,.af::after,.af *::before,.af *::after,
+.af:not(.af-splash),.af:not(.af-splash) *,.af::before,.af::after,.af *::before,.af *::after,
 .af-rise,.af-row,.af-swap,.af-pop,.af-grow-y,.af-grow-x,.af-shine::after,.af-sheen,.af-ring,.af-ping-ring{animation:none!important}
 `;
 

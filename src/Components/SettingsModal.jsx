@@ -40,6 +40,7 @@ import NotificationDeliveryNotice from "./NotificationDeliveryNotice";
 import NotificationsToggle from "./NotificationsToggle";
 import MemberFeatures from "./MemberFeatures";
 import AshMaalConnect from "./AshMaalConnect";
+import AshMaalPromo from "./AshMaalPromo";
 import {
   getAuthUser,
   syncOfflineQueue,
@@ -136,6 +137,8 @@ export default function SettingsModal({
     featureControls,
   } = useContext(ThemeContext);
   const fileInputRef = useRef(null);
+  const ashmaalRef = useRef(null);
+  const [ashmaalConnected, setAshmaalConnected] = useState(false);
 
   const userObj = currentUser || getAuthUser();
   const isAdmin = userObj?.role === "ADMIN";
@@ -571,7 +574,12 @@ export default function SettingsModal({
 
         {/* What the member has, and a WhatsApp link to the admin for anything locked */}
         {!isAdmin && (
-          <MemberFeatures featureControls={featureControls} username={userObj?.username} />
+          <MemberFeatures
+            featureControls={featureControls}
+            username={userObj?.username}
+            ashmaalConnected={ashmaalConnected}
+            onOpenAshmaal={() => ashmaalRef.current?.reveal()}
+          />
         )}
 
         <Box>
@@ -888,8 +896,10 @@ export default function SettingsModal({
             </Box>
           </Box>
 
-          <AshMaalConnect />
+          <AshMaalConnect ref={ashmaalRef} onConnectedChange={setAshmaalConnected} />
         </Box>
+
+        <AshMaalPromo />
 
         <Typography
           variant="caption"

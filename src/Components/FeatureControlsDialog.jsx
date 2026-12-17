@@ -16,6 +16,7 @@ import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import AnimationIcon from "@mui/icons-material/Animation";
+import LoginRoundedIcon from "@mui/icons-material/LoginRounded";
 import ManageHistoryIcon from "@mui/icons-material/ManageHistory";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import { adminSetFeatureControls, DEFAULT_FEATURE_CONTROLS } from "../Services/SheetService";
@@ -56,6 +57,17 @@ const FEATURE_ROWS = [
     ],
   },
   {
+    key: "loginAnimation",
+    label: "Login animation",
+    hint: "The animated sign-in page, and the intro after signing in. Admins always have it.",
+    icon: <LoginRoundedIcon sx={{ fontSize: 18 }} />,
+    defaultValue: "off",
+    options: [
+      { value: "off", label: "Off" },
+      { value: "on", label: "On" },
+    ],
+  },
+  {
     key: "historyAndEdit",
     label: "Audit history & editing",
     hint: "See a transaction's change history and edit it. Hidden until you allow it.",
@@ -79,7 +91,7 @@ const FEATURE_ROWS = [
   },
 ];
 
-// The three feature rows, shared by this dialog and the approve-member dialog.
+// The feature rows, shared by this dialog and the approve-member dialog.
 export function FeatureControlsFields({ controls, onChange, disabled = false }) {
   const theme = useTheme();
   const dark = theme.palette.mode === "dark";
@@ -216,7 +228,7 @@ export default function FeatureControlsDialog({ user, onClose, onSaved }) {
       <DialogContent sx={{ pt: "12px !important" }}>
         <Typography sx={{ fontSize: "0.74rem", color: theme.palette.text.secondary, mb: 1.4 }}>
           Changes reach their app within a few seconds. Anything not on “Member decides” is hidden from their
-          Settings. Audit history & editing stays hidden until you allow it.
+          Settings. Login animation, audit history & editing and chat stay off until you turn them on.
         </Typography>
 
         <FeatureControlsFields controls={controls} onChange={setControls} disabled={saving} />

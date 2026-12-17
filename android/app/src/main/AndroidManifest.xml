@@ -19,6 +19,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- ashflow://open?ashmaal=<one-time code>: Ash Maal's "Ash Flow" button. See MainActivity. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ashflow" android:host="open" />
+            </intent-filter>
         </activity>
 
         <!-- Chat pushes: builds notifications with the unread count (replaces the plugin's service). -->

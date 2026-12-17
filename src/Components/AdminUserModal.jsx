@@ -2007,7 +2007,7 @@ export default function AdminUserModal({
                           {(() => {
                             const controlled = countControlled(u.featureControls);
                             return (
-                              <Tooltip title="Reminder, balance summary, animations and audit history & editing for this member">
+                              <Tooltip title="Reminder, balance summary, animations, login animation, audit history & editing and chat for this member">
                                 <Button
                                   size="small"
                                   variant="outlined"

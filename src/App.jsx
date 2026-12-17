@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo, useCallback, useContext } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   Container,
   Box,
   Typography,
   ThemeProvider,
   CssBaseline,
+  CircularProgress,
 } from "@mui/material";
 
 import { useTheme } from "@mui/material/styles";
@@ -20,7 +21,6 @@ import AdminUserModal from "./Components/AdminUserModal";
 import DaySummaryDialog from "./Components/DaySummaryDialog";
 import { ChatProvider } from "./features/chat/ChatProvider";
 import { MotionStyles, DashboardHero, WelcomeSplash } from "./Components/FinanceAnimations";
-import { ThemeContext } from "./ThemeContext";
 
 import useTransactions from "./Hooks/useTransactions";
 import {
@@ -34,8 +34,13 @@ import {
   getAuthUser,
   logoutUser,
   isUserAuthenticated,
+  setAuthToken,
   clearAuthSession,
   getUserSubscription,
+  takeAshmaalCode,
+  redeemAshmaalCode,
+  acceptAshmaalSession,
+  showsWelcomeIntro,
 } from "./Services/SheetService";
 
 const financialQuotes = [
@@ -71,6 +76,9 @@ const financialQuotes = [
   "\"Rule No. 1: Never lose money. Rule No. 2: Never forget Rule No. 1.\" – Warren Buffett"
 ];
 
+// Read once, before React starts: StrictMode runs effects twice, and the code works only once.
+const initialAshmaalCode = takeAshmaalCode();
+
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     return isUserAuthenticated();
@@ -87,10 +95,10 @@ function App() {
   const [refresh, setRefresh] = useState(false);
 
   // Short animated welcome intro: after signing in, and once per app session.
-  const { animationsOn } = useContext(ThemeContext);
+  // Only for admins and the members an admin picked (Controls → Login animation).
   const [showSplash, setShowSplash] = useState(() => {
     try {
-      return isUserAuthenticated() && !sessionStorage.getItem("ashflow_splash_seen");
+      return isUserAuthenticated() && showsWelcomeIntro() && !sessionStorage.getItem("ashflow_splash_seen");
     } catch {
       return false;
     }
@@ -151,10 +159,66 @@ function App() {
   const handleLogin = (user) => {
     localStorage.setItem("isAuthenticated", "true");
     setIsAuthenticated(true);
-    setShowSplash(true);
+    setShowSplash(showsWelcomeIntro());
     setCurrentUser(user || getAuthUser());
     triggerRefresh();
   };
+
+  // Opened from Ash Maal: sign in as the same member, without a password.
+  const [ashmaalCode, setAshmaalCode] = useState(initialAshmaalCode);
+  const redeemed = useRef("");
+
+  useEffect(() => {
+    // Already open when the link arrives (the Android app, or the same tab): only the # changes.
+    const onHash = () => {
+      const code = takeAshmaalCode();
+      if (code) setAshmaalCode(code);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    if (!ashmaalCode || redeemed.current === ashmaalCode) return;
+    redeemed.current = ashmaalCode;
+    const username = (u) => String(u?.username || "").trim().toLowerCase();
+
+    redeemAshmaalCode(ashmaalCode)
+      .then((session) => {
+        const current = isUserAuthenticated() ? getAuthUser() : null;
+        const accept = () => {
+          const user = acceptAshmaalSession(session);
+          setTransactions([]);
+          handleLogin(user);
+        };
+        if (!current) return accept();
+        // Same member: nothing to switch, only make sure the session is the live one.
+        if (username(current) === username(session.user)) {
+          setAuthToken(session.token);
+          return;
+        }
+        // Never swap accounts without asking: anyone could have sent this link.
+        showNotification({
+          type: "confirm",
+          title: "Switch account?",
+          message: `You're signed in as ${current.fullName || current.username}. Ash Maal is connected to ${session.user.fullName || session.user.username}.`,
+          confirmText: "Switch",
+          cancelText: "Stay",
+          onConfirm: accept,
+        });
+      })
+      .catch((err) => {
+        // Already signed in: Ash Flow is open, which is what was asked for.
+        if (isUserAuthenticated()) return;
+        try {
+          sessionStorage.setItem("ashflow_logout_notice", err.message);
+        } catch {
+          // Ignore
+        }
+      })
+      .finally(() => setAshmaalCode(""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ashmaalCode]);
 
   const performImmediateSignout = useCallback((notice) => {
     logoutUser();
@@ -356,6 +420,29 @@ function App() {
     return financialQuotes[dayOfYear % financialQuotes.length];
   }, [todayStr]);
 
+  if (!isAuthenticated && ashmaalCode) {
+    return (
+      <>
+        <CssBaseline />
+        <Box
+          role="status"
+          sx={{
+            minHeight: "100dvh",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 2,
+            background: theme.palette.custom.pageBackground || theme.palette.background.default,
+          }}
+        >
+          <CircularProgress size={28} />
+          <Typography sx={{ color: theme.palette.text.secondary, fontSize: "0.9rem" }}>Signing you in from Ash Maal…</Typography>
+        </Box>
+      </>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <>
@@ -496,7 +583,7 @@ function App() {
         />
 
         {/* Welcome intro (fades by itself; taps pass straight through) */}
-        {showSplash && animationsOn && <WelcomeSplash onDone={hideSplash} />}
+        {showSplash && <WelcomeSplash onDone={hideSplash} />}
 
         <ReportsModal
           open={reportsOpen}

@@ -27,7 +27,7 @@ import logo from '../assets/logo.png';
 import LoginScene from './LoginScene';
 import { AmbientBackdrop, SuccessBurst } from './FinanceAnimations';
 import AdminContact from './AdminContact';
-import { loginUser, registerUser, requestPasswordReset } from '../Services/SheetService';
+import { loginUser, registerUser, requestPasswordReset, showsLoginAnimation } from '../Services/SheetService';
 
 // Pre-filled WhatsApp message to the admin, per sign-in result that needs the admin to act.
 const ADMIN_ASK = {
@@ -48,6 +48,8 @@ const Login = ({ onLogin }) => {
   const [confirmPassword, setConfirmPassword] = useState('');
 
   const [showPassword, setShowPassword] = useState(false);
+  // Read once: signing in changes the answer, and the page mustn't switch layout while it's on screen.
+  const [animated] = useState(showsLoginAnimation);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
@@ -256,7 +258,7 @@ const Login = ({ onLogin }) => {
     >
       <AmbientBackdrop />
 
-      <LoginScene>
+      <LoginScene animated={animated}>
         <Paper
           elevation={24}
           sx={{
