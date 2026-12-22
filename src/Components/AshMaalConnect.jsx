@@ -245,7 +245,7 @@ export default function AshMaalConnect({ ref, onConnectedChange }) {
               <Typography sx={{ ...textSx, color: theme.palette.text.secondary }}>
                 {connected
                   ? `Key ending ${status.hint}${status.createdAt ? ` · since ${formatSince(status.createdAt)}` : ""}`
-                  : "Loans you mark in Ash Maal are added here, and Ash Maal can open Ash Flow signed in as you."}
+                  : "Loans sync both ways with Ash Maal, and Ash Maal can open Ash Flow signed in as you."}
               </Typography>
             )
           )}

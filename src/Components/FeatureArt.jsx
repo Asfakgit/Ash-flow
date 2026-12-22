@@ -311,7 +311,7 @@ function AshMaalArt() {
             <Txt size={0.7} weight={800} color={theme.palette.text.primary}>Nazim</Txt>
             <Txt size={0.7} weight={800} color={GET_GREEN}>Lent ₹500</Txt>
           </Box>
-          <Txt size={0.56} color={theme.palette.text.secondary}>via Ash Maal</Txt>
+          <Txt size={0.56} color={theme.palette.text.secondary}>In Ash Flow and Ash Maal</Txt>
         </Panel>
       </Box>
     </Frame>

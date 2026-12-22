@@ -94,14 +94,15 @@ const FEATURES = [
     // they have connected, or "off".
     key: "ashmaal",
     label: "Ash Maal connection",
-    description: "Loans you mark in Ash Maal are added here by themselves.",
+    description: "Loans sync both ways: add or settle one in either app, and both stay in step.",
     howItWorks: [
       "Tap Connect under Ash Maal in Settings, and copy the key.",
       "In Ash Maal, open Settings → Ash Flow and paste it.",
-      "Mark a payment there as a loan or repayment, and it appears here.",
+      "Mark a payment in Ash Maal as a loan or repayment, and it appears here.",
+      "Add or settle a loan here, and Ash Maal moves the money: UPI in your bank, cash in your wallet.",
     ],
-    example: "“Nazim · Lent ₹500 · via Ash Maal”",
-    goodFor: "Entering a loan once, not in both apps.",
+    example: "“Lent Nazim ₹500 by UPI” here · ₹500 out of your bank in Ash Maal",
+    goodFor: "Entering a loan once, in whichever app is open.",
     status: (v) => (v === "off" ? "locked" : v ? "connected" : "available"),
   },
 ];
