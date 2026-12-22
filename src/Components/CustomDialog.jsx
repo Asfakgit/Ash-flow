@@ -9,7 +9,9 @@ import {
   Slide,
   Zoom,
   CircularProgress,
+  IconButton,
 } from "@mui/material";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { forwardRef, useState, useEffect } from "react";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
@@ -41,6 +43,9 @@ function CustomDialog({
   message,
   confirmText = "Confirm",
   cancelText = "Cancel",
+  // Instead of Cancel / Confirm: one button per answer ({ label, onSelect, primary }), and a
+  // close button in the corner for backing out.
+  choices = null,
 }) {
   const theme = useTheme();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -168,6 +173,17 @@ function CustomDialog({
         },
       }}
     >
+      {choices?.length ? (
+        <IconButton
+          aria-label="Close"
+          onClick={onClose}
+          disabled={isSubmitting}
+          size="small"
+          sx={{ position: "absolute", top: 10, right: 10, color: theme.palette.text.secondary }}
+        >
+          <CloseRoundedIcon fontSize="small" />
+        </IconButton>
+      ) : null}
       <DialogContent sx={{ px: 2, pt: 3, pb: 1 }}>
         <Box display="flex" flexDirection="column" alignItems="center">
           {getIcon()}
@@ -188,7 +204,41 @@ function CustomDialog({
         </Box>
       </DialogContent>
       <DialogActions sx={{ justifyContent: "center", pt: 3, pb: 2, gap: 1.5 }}>
-        {type === "confirm" ? (
+        {choices?.length ? (
+          choices.map((choice) => (
+            <Button
+              key={choice.label}
+              variant={choice.primary ? "contained" : "outlined"}
+              disabled={isSubmitting}
+              onClick={async () => {
+                if (isSubmitting) return;
+                setIsSubmitting(true);
+                try {
+                  await choice.onSelect?.();
+                } catch (err) {
+                  console.error("CustomDialog choice error:", err);
+                } finally {
+                  setIsSubmitting(false);
+                  if (onClose) onClose();
+                }
+              }}
+              sx={{
+                flex: 1,
+                py: 1,
+                fontWeight: 800,
+                ...(choice.primary
+                  ? { background: theme.palette.custom.primaryGradient }
+                  : {
+                      borderColor: "rgba(148, 163, 184, 0.35)",
+                      color: theme.palette.text.primary,
+                      "&:hover": { borderColor: "rgba(148, 163, 184, 0.6)", backgroundColor: "rgba(148, 163, 184, 0.06)" },
+                    }),
+              }}
+            >
+              {choice.label}
+            </Button>
+          ))
+        ) : type === "confirm" ? (
           <>
             <Button
               variant="outlined"

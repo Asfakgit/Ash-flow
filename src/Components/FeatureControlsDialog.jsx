@@ -19,6 +19,7 @@ import AnimationIcon from "@mui/icons-material/Animation";
 import LoginRoundedIcon from "@mui/icons-material/LoginRounded";
 import ManageHistoryIcon from "@mui/icons-material/ManageHistory";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import { adminSetFeatureControls, DEFAULT_FEATURE_CONTROLS } from "../Services/SheetService";
 
 const FEATURE_ROWS = [
@@ -87,6 +88,16 @@ const FEATURE_ROWS = [
     options: [
       { value: "off", label: "Off" },
       { value: "on", label: "Allowed" },
+    ],
+  },
+  {
+    key: "ashmaal",
+    label: "Ash Maal connection",
+    hint: "Links the Ash Maal money app. Off stops their key working at once and hides it from Settings.",
+    icon: <LinkRoundedIcon sx={{ fontSize: 18 }} />,
+    options: [
+      { value: "user", label: "Member decides" },
+      { value: "off", label: "Off" },
     ],
   },
 ];

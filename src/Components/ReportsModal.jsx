@@ -3398,7 +3398,7 @@ function ReportsModal({ open, onClose, transactions = [], currentUser }) {
                           fontSize: { xs: "0.68rem", sm: "0.75rem" },
                         }}
                       >
-                        GPay / UPI
+                        UPI / GPay
                       </Typography>
                     </Box>
                     <Typography

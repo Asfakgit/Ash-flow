@@ -578,7 +578,7 @@ function EditTransactionModal({
                 }}
               >
                 <MenuItem value="Cash">Cash</MenuItem>
-                <MenuItem value="GPay">GPay / UPI</MenuItem>
+                <MenuItem value="GPay">UPI / GPay</MenuItem>
                 <MenuItem value="Bank">Bank Transfer</MenuItem>
               </TextField>
 

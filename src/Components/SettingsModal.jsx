@@ -896,7 +896,9 @@ export default function SettingsModal({
             </Box>
           </Box>
 
-          <AshMaalConnect ref={ashmaalRef} onConnectedChange={setAshmaalConnected} />
+          {(isAdmin || featureControls.ashmaal !== "off") && (
+            <AshMaalConnect ref={ashmaalRef} onConnectedChange={setAshmaalConnected} />
+          )}
         </Box>
 
         <AshMaalPromo />

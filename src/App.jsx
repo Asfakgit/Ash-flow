@@ -120,6 +120,7 @@ function App() {
     confirmText: "Confirm",
     cancelText: "Cancel",
     onConfirm: null,
+    choices: null,
   });
 
   const showNotification = ({
@@ -129,7 +130,12 @@ function App() {
     confirmText = "Confirm",
     cancelText = "Cancel",
     onConfirm = null,
+    choices = null,
   }) => {
+    const closeThen = (fn) => async () => {
+      setNotification((prev) => ({ ...prev, open: false }));
+      await fn();
+    };
     setNotification({
       open: true,
       type,
@@ -137,12 +143,8 @@ function App() {
       message,
       confirmText,
       cancelText,
-      onConfirm: onConfirm
-        ? async () => {
-            setNotification((prev) => ({ ...prev, open: false }));
-            await onConfirm();
-          }
-        : null,
+      onConfirm: onConfirm ? closeThen(onConfirm) : null,
+      choices: choices ? choices.map((c) => ({ ...c, onSelect: closeThen(c.onSelect) })) : null,
     });
   };
 
@@ -570,6 +572,7 @@ function App() {
           message={notification.message}
           confirmText={notification.confirmText}
           cancelText={notification.cancelText}
+          choices={notification.choices}
         />
 
         <AddTransactionModal

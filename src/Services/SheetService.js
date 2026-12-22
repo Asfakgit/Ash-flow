@@ -154,6 +154,7 @@ export const setAuthUser = (user) => {
 
 // Settings the admin has taken over for this member. "user" = member decides.
 // historyAndEdit (audit history + editing transactions), chat and loginAnimation are admin-only switches that stay "off" until granted.
+// ashmaal: "off" stops the member's Ash Maal connection key working and hides its Settings panel.
 export const DEFAULT_FEATURE_CONTROLS = {
   reminder: "user",
   balanceSummary: "user",
@@ -161,6 +162,7 @@ export const DEFAULT_FEATURE_CONTROLS = {
   loginAnimation: "off",
   historyAndEdit: "off",
   chat: "off",
+  ashmaal: "user",
 };
 const ON_OFF_CONTROLS = ["loginAnimation", "historyAndEdit", "chat"];
 
@@ -233,6 +235,9 @@ export const adminSetFeatureControls = async (targetUsername, controls) => {
   // A server from before this switch existed saves the rest and leaves it out.
   if (controls?.loginAnimation === "on" && res.data.featureControls && !res.data.featureControls.loginAnimation) {
     throw new Error("Login animation wasn't saved: Ash Flow's server needs the latest Code.gs, deployed as a new version.");
+  }
+  if (controls?.ashmaal === "off" && res.data.featureControls && !res.data.featureControls.ashmaal) {
+    throw new Error("Ash Maal connection wasn't saved: Ash Flow's server needs the latest Code.gs, deployed as a new version.");
   }
   return res.data.featureControls;
 };

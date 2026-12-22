@@ -90,7 +90,8 @@ const FEATURES = [
     status: (v) => (v === "on" ? "on" : "locked"),
   },
   {
-    // Not an admin control: every member can connect. The value is whether they have.
+    // The member connects it themselves, unless the admin turned it off. The value is whether
+    // they have connected, or "off".
     key: "ashmaal",
     label: "Ash Maal connection",
     description: "Loans you mark in Ash Maal are added here by themselves.",
@@ -101,7 +102,7 @@ const FEATURES = [
     ],
     example: "“Nazim · Lent ₹500 · via Ash Maal”",
     goodFor: "Entering a loan once, not in both apps.",
-    status: (v) => (v ? "connected" : "available"),
+    status: (v) => (v === "off" ? "locked" : v ? "connected" : "available"),
   },
 ];
 
@@ -166,7 +167,8 @@ export default function MemberFeatures({ featureControls, username, ashmaalConne
   const goToAshmaal = useRef(false);
 
   const items = FEATURES.map((f) => {
-    const value = f.key === "ashmaal" ? ashmaalConnected : featureControls?.[f.key];
+    const value =
+      f.key === "ashmaal" ? (featureControls?.ashmaal === "off" ? "off" : ashmaalConnected) : featureControls?.[f.key];
     return { ...f, value, status: f.status(value) };
   });
   const locked = items.filter((f) => f.status === "locked");
@@ -421,7 +423,7 @@ export default function MemberFeatures({ featureControls, username, ashmaalConne
                       <Typography variant="body2" sx={{ fontSize: "0.82rem", fontWeight: 600 }}>
                         This is on for you. {f.whereOn}
                       </Typography>
-                    ) : f.key === "ashmaal" ? (
+                    ) : f.key === "ashmaal" && f.status !== "locked" ? (
                       <>
                         <Typography variant="body2" sx={{ fontSize: "0.82rem", fontWeight: 600, mb: 1.1 }}>
                           {f.status === "connected"

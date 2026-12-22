@@ -74,7 +74,8 @@ export default function AddTransactionModal({
   const [person, setPerson] = useState(initialPerson || "");
   const [amount, setAmount] = useState("");
   const [type, setType] = useState(() => sanitizeType(initialType));
-  const [method, setMethod] = useState("Cash");
+  // UPI first: most loans go by UPI.
+  const [method, setMethod] = useState("GPay");
   const [date, setDate] = useState(() => getTodayDisplay());
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
@@ -103,7 +104,7 @@ export default function AddTransactionModal({
       setPerson(initialPerson || "");
       setAmount("");
       setType(sanitizeType(initialType));
-      setMethod("Cash");
+      setMethod("GPay");
       setDate(getTodayDisplay());
       setNotes("");
       setLoading(false);
@@ -308,6 +309,8 @@ export default function AddTransactionModal({
           display: "flex",
           flexDirection: "column",
           gap: { xs: 2, sm: 2.5 },
+          // The fields fit the width: never a sideways scrollbar.
+          overflowX: "hidden",
         }}
       >
         {animationsOn && (
@@ -385,10 +388,14 @@ export default function AddTransactionModal({
           />
         </Box>
 
+        {/* One per line on a phone; two per line (Amount | Type, Method | Date) where there's room. */}
         <Box
-          display="flex"
-          gap={1.8}
-          sx={{ flexDirection: { xs: "column", sm: "row" } }}
+          sx={{
+            display: "grid",
+            gap: 1.8,
+            gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+            "& > *": { minWidth: 0 },
+          }}
         >
           <TextField
             label="Amount (₹)"
@@ -473,8 +480,8 @@ export default function AddTransactionModal({
               },
             }}
           >
+            <MenuItem value="GPay">UPI / GPay</MenuItem>
             <MenuItem value="Cash">Cash</MenuItem>
-            <MenuItem value="GPay">GPay / UPI</MenuItem>
             <MenuItem value="Bank">Bank Transfer</MenuItem>
           </TextField>
 

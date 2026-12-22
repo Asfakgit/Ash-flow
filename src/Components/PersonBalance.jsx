@@ -376,9 +376,12 @@ function PersonBalance({
 
   const handleSettlePerson = (person, balance) => {
     const amountText = `₹${Math.abs(balance || 0).toLocaleString("en-IN")}`;
-    const confirmMsg = `This records the remaining ${amountText} as fully paid and moves ${person} to Settled. Their full history stays available.`;
+    const question = (balance || 0) >= 0 ? `How did ${person} pay back the remaining ${amountText}?` : `How did you pay back the remaining ${amountText}?`;
+    const confirmMsg = `${question} It's marked fully paid and ${person} moves to Settled. Their full history stays available.`;
 
-    const executeSettle = async () => {
+    // method: "GPay" (UPI) or "Cash". The note keeps "Full payment to close account", which closes
+    // everything open with this person; "paid by UPI / in cash" tells Ash Maal the method was chosen.
+    const executeSettle = async (method = "GPay") => {
       try {
         soundEffects.playSettle();
         const settleAmt = Math.abs(balance !== undefined ? balance : 0);
@@ -387,9 +390,9 @@ function PersonBalance({
           person: capitalizeName(person),
           amount: settleAmt,
           type: "Settled",
-          notes: "Full payment to close account",
+          notes: `Full payment to close account · ${method === "Cash" ? "paid in cash" : "paid by UPI"}`,
           date: formatDateDisplay(new Date().toISOString().split("T")[0]),
-          method: "Cash",
+          method,
         };
 
         if (setTransactions) {
@@ -429,8 +432,10 @@ function PersonBalance({
         type: "confirm",
         title: `Settle with ${person}?`,
         message: confirmMsg,
-        confirmText: "Settle account",
-        onConfirm: executeSettle,
+        choices: [
+          { label: "UPI", primary: true, onSelect: () => executeSettle("GPay") },
+          { label: "Cash", onSelect: () => executeSettle("Cash") },
+        ],
       });
     } else {
       if (window.confirm(confirmMsg)) {

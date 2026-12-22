@@ -52,6 +52,8 @@ const FEATURE_CONTROL_OPTIONS = {
   loginAnimation: ["off", "on"],
   historyAndEdit: ["off", "on"],
   chat: ["off", "on"],
+  // "off": the member's Ash Maal connection key stops working (AshMaal.gs) until set back.
+  ashmaal: ["user", "off"],
 };
 // Value used when a member's stored controls have no (or an invalid) entry for a key.
 const FEATURE_CONTROL_DEFAULTS = {
@@ -61,6 +63,8 @@ const FEATURE_CONTROL_DEFAULTS = {
   loginAnimation: "off",
   historyAndEdit: "off",
   chat: "off",
+  // Members from before this control existed keep their connection.
+  ashmaal: "user",
 };
 const FEATURE_CONTROLS_COL = 24;
 // New registrations start with every controlled feature switched off;
@@ -72,6 +76,7 @@ const NEW_MEMBER_FEATURE_CONTROLS = {
   loginAnimation: "off",
   historyAndEdit: "off",
   chat: "off",
+  ashmaal: "off",
 };
 
 function parseFeatureControls_(raw) {
