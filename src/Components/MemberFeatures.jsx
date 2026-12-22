@@ -96,7 +96,7 @@ const FEATURES = [
     description: "Loans you mark in Ash Maal are added here by themselves.",
     howItWorks: [
       "Tap Connect under Ash Maal in Settings, and copy the key.",
-      "In Ash Maal, open Settings → Advanced → Ash Flow and paste it.",
+      "In Ash Maal, open Settings → Ash Flow and paste it.",
       "Mark a payment there as a loan or repayment, and it appears here.",
     ],
     example: "“Nazim · Lent ₹500 · via Ash Maal”",

@@ -235,7 +235,7 @@ export default function AshMaalConnect({ ref, onConnectedChange }) {
           {newKey ? (
             <>
               <Typography sx={{ ...textSx, fontWeight: 600 }}>
-                In Ash Maal, open Settings → Advanced → Ash Flow and paste this key. It's shown only once.
+                In Ash Maal, open Settings → Ash Flow and paste this key. It's shown only once.
               </Typography>
               <CopyField label="Connection key" value={newKey} />
               <CopyField label="Ash Flow address (only if Ash Maal asks for it)" value={SHEETS_API_URL} />
