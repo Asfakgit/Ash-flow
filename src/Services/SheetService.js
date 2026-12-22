@@ -1,7 +1,7 @@
 import axios from "axios";
 
 export const DEFAULT_SHEETS_API_URL =
-  "https://script.google.com/macros/s/AKfycbwbmZBXuDDb083oIu5mEbCmxMBJwGBmD8gNyZ_T0nozD0xGhYdKNxWON9IkWaXaNqP-/exec";
+  "https://script.google.com/macros/s/AKfycbwAwuAIP1K_57QKSBI-adLcbdcyW9q4xmIuRtelEfkOujTHRRcjdQmAlCIuGGBN5WJB/exec";
 
 export const SHEETS_API_URL =
   (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_SHEETS_API_URL) ||
