@@ -543,31 +543,6 @@ function getUsersSheet_() {
     sheet.appendRow(USERS_HEADERS);
     sheet.getRange(1, 1, 1, USERS_HEADERS.length).setFontWeight("bold");
     sheet.setFrozenRows(1);
-
-    // Seed default Admin user
-    const salt = generateRandomString_(16);
-    const hash = hashPassword_("Ash@flow#123", salt);
-    sheet.appendRow([
-      1,
-      ADMIN_USERNAME,
-      hash,
-      salt,
-      "Ashfak (Admin)",
-      "ADMIN",
-      "APPROVED",
-      DEFAULT_TAB,
-      "",
-      new Date().toISOString(),
-      "YES",
-      "",
-      "",
-      "",
-      "PREMIUM",
-      new Date().toISOString(),
-      new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-      "SYSTEM",
-      new Date().toISOString(),
-    ]);
   } else {
     // Write full modern headers across all 19 columns
     sheet.getRange(1, 1, 1, USERS_HEADERS.length).setValues([USERS_HEADERS]);
@@ -592,6 +567,44 @@ function getUsersSheet_() {
   }
 
   return sheet;
+}
+
+/**
+ * Run this from the Apps Script editor dropdown (resetAdminLogin -> Run) to create the
+ * admin login or to replace its password. The new password is shown once, in the
+ * execution log. No other way creates an admin.
+ */
+function resetAdminLogin() {
+  const sheet = getUsersSheet_();
+  const rows = sheet.getDataRange().getValues();
+  const nameOf = (row) => String(row[1]).trim().toLowerCase();
+  const password = Utilities.getUuid().replace(/-/g, "").slice(0, 12);
+  const salt = generateRandomString_(16);
+  const hash = hashPassword_(password, salt);
+
+  const index = rows.findIndex((row, i) => i > 0 && nameOf(row) === ADMIN_USERNAME);
+  if (index > 0) {
+    const rowNumber = index + 1;
+    sheet.getRange(rowNumber, 3, 1, 2).setValues([[hash, salt]]);
+    sheet.getRange(rowNumber, 6, 1, 2).setValues([["ADMIN", "APPROVED"]]);
+    sheet.getRange(rowNumber, 9).setValue(""); // sign out everywhere
+    sheet.getRange(rowNumber, 12, 1, 2).setValues([["", ""]]); // drop any pending reset
+  } else {
+    const now = new Date();
+    const nextYear = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+    sheet.appendRow([
+      1, ADMIN_USERNAME, hash, salt, "Ashfak (Admin)", "ADMIN", "APPROVED", DEFAULT_TAB, "",
+      now.toISOString(), "YES", "", "", "",
+      "PREMIUM", now.toISOString(), nextYear.toISOString(), "SYSTEM", now.toISOString(),
+    ]);
+  }
+
+  Logger.log("Admin username: " + ADMIN_USERNAME);
+  Logger.log("New password: " + password);
+  const others = rows.slice(1).filter((row) => row[5] === "ADMIN" && nameOf(row) !== ADMIN_USERNAME).map(nameOf);
+  if (others.length) {
+    Logger.log("⚠️ Other admin accounts: " + others.join(", ") + ". If you did not make them, delete their rows in the Users sheet.");
+  }
 }
 
 // ==========================================
@@ -776,28 +789,7 @@ function handleLogin_(data) {
   const username = String(data.username || "").trim().toLowerCase();
   const password = String(data.password || "");
 
-  let user = findUserByUsername_(username);
-
-  // Auto-seed admin if logging in as admin and user row is not yet present
-  if (!user && (username === ADMIN_USERNAME || username === "admin")) {
-    const salt = generateRandomString_(16);
-    const hash = hashPassword_(password, salt);
-    const sheet = getUsersSheet_();
-    sheet.appendRow([
-      Date.now(),
-      username,
-      hash,
-      salt,
-      "Administrator",
-      "ADMIN",
-      "APPROVED",
-      DEFAULT_TAB,
-      "",
-      new Date().toISOString(),
-    ]);
-    user = findUserByUsername_(username);
-  }
-
+  const user = findUserByUsername_(username);
   if (!user) {
     return json_({ success: false, message: "Invalid username or password." });
   }
@@ -1056,6 +1048,11 @@ function handleForgotPassword_(data) {
   const user = findUserByUsername_(username);
   if (!user) {
     return json_({ success: false, message: "Account not found for the provided username or email." });
+  }
+  // Anyone can send this form, and a pending reset blocks sign-in: the admin would be
+  // locked out with nobody left to approve it. The admin uses resetAdminLogin instead.
+  if (user.role === "ADMIN") {
+    return json_({ success: false, message: "The admin password can't be reset here." });
   }
 
   const resetSalt = generateRandomString_(16);

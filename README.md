@@ -250,8 +250,6 @@ npm install
 Create or verify your `.env` file in the project root:
 ```env
 VITE_SHEETS_API_URL=https://script.google.com/macros/s/<YOUR_DEPLOYMENT_ID>/exec
-VITE_APP_USERNAME=ashflow
-VITE_APP_PASSWORD=YourAdminPassword
 ```
 
 ### 4. Run Development Server
@@ -274,6 +272,7 @@ The application will be accessible at `http://localhost:5173`.
    - **Who has access:** `Anyone`
 7. Click **Deploy**, authorize permissions, and copy the generated **Web App URL**.
 8. Paste this URL into your `.env` file under `VITE_SHEETS_API_URL` and in [`SheetService.js`](file:///home/ashfak/Money/src/Services/SheetService.js#L3-L5).
+9. To create the admin login, or replace a forgotten admin password, select `resetAdminLogin` in the editor and click **Run**. The new password is shown once, in the execution log.
 
 ---
 

@@ -4,7 +4,7 @@ export const DEFAULT_SHEETS_API_URL =
   "https://script.google.com/macros/s/AKfycbwAwuAIP1K_57QKSBI-adLcbdcyW9q4xmIuRtelEfkOujTHRRcjdQmAlCIuGGBN5WJB/exec";
 
 export const SHEETS_API_URL =
-  (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_SHEETS_API_URL) ||
+  import.meta.env.VITE_SHEETS_API_URL ||
   (typeof globalThis !== "undefined" && globalThis.process?.env?.VITE_SHEETS_API_URL) ||
   DEFAULT_SHEETS_API_URL;
 
@@ -810,11 +810,6 @@ export const loginUser = async (username, password) => {
         return { success: true, user: storeSession(result), token: result.token };
       }
 
-      // Check if the current backend is legacy and returned "Invalid Action"
-      if (result.success === false && result.message === "Invalid Action") {
-        return handleLegacyAdminLoginFallback(trimmedUser, rawPassword);
-      }
-
       return {
         success: false,
         status: result.status || "ERROR",
@@ -825,50 +820,8 @@ export const loginUser = async (username, password) => {
     return { success: false, message: "Unexpected response from server." };
   } catch (err) {
     console.error("Login request error:", err);
-    return handleLegacyAdminLoginFallback(trimmedUser, rawPassword, err.message);
+    return { success: false, message: err.message || "Network error during sign-in." };
   }
-};
-
-const handleLegacyAdminLoginFallback = (username, password, errMsg = "") => {
-  const validUsername = String(import.meta.env.VITE_APP_USERNAME || "ashflow").trim().toLowerCase();
-  const validPassword = String(import.meta.env.VITE_APP_PASSWORD || "Ash@flow#123").trim();
-
-  if (username === validUsername && password === validPassword) {
-    const adminUser = {
-      id: 1,
-      username: validUsername,
-      fullName: "Ashfak (Admin)",
-      role: "ADMIN",
-      status: "APPROVED",
-      sheetName: "transactions",
-      isLegacyFallback: true,
-      membershipStatus: "PREMIUM",
-      subscription: {
-        membershipStatus: "PREMIUM",
-        isPremiumActive: true,
-        activatedAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-        grantedBy: "SYSTEM",
-        updatedAt: new Date().toISOString(),
-      },
-    };
-    const mockToken = "legacy_admin_token_" + Date.now();
-    setAuthToken(mockToken);
-    setAuthUser(adminUser);
-    localStorage.setItem("isAuthenticated", "true");
-    return {
-      success: true,
-      user: adminUser,
-      token: mockToken,
-      legacyWarning: true,
-      message: "Logged in as Admin. Note: Google Apps Script can be updated with .code.gs to enable user registration and tab isolation.",
-    };
-  }
-
-  return {
-    success: false,
-    message: errMsg || "Invalid username or password.",
-  };
 };
 
 export const registerUser = async ({ username, password, fullName }) => {
